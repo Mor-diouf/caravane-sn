@@ -798,6 +798,9 @@ export const organizerScanTicket = createServerFn({ method: "POST" })
       return { result: "used" as const, message: "Billet déjà scanné", ...info };
     if (ticket.status === "void" || booking?.status === "cancelled" || booking?.status === "refunded")
       return { result: "void" as const, message: "Billet annulé", ...info };
+    // Seul un paiement validé par l'organisateur rend le billet valable à l'embarquement.
+    if (booking?.status !== "confirmed")
+      return { result: "void" as const, message: "Paiement non confirmé par l'organisateur", ...info };
 
     const { error: upErr } = await supabaseAdmin
       .from("tickets")

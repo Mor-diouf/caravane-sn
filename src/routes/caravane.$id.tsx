@@ -35,7 +35,7 @@ import { PaymentMark } from "@/components/PaymentMark";
 import { UniversityMark } from "@/components/UniversityMark";
 import { formatPrice, seatTone } from "@/lib/student-shared";
 import { caravanQuery, caravanReviewsQuery, universitiesQuery, profileQuery } from "@/lib/student-queries";
-import { createBooking, initiateWavePayment } from "@/lib/student.functions";
+import { initiateWavePayment } from "@/lib/student.functions";
 import { useStudentFavorites } from "@/hooks/use-student-favorites";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
