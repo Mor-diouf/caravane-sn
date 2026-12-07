@@ -1,47 +1,60 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
+  AlertTriangle,
+  ArrowLeftRight,
+  Ban,
+  BookmarkPlus,
   Bus,
-  MapPin,
+  CalendarCheck,
+  Copy,
+  Eye,
+  EyeOff,
+  FileText,
+  MoreHorizontal,
+  Navigation,
+  Pencil,
   Plus,
   Search,
-  Monitor,
-  Plug,
-  Snowflake,
-  Wifi,
-  FileText,
-  Download,
-  Clock,
+  Send,
   Trash2,
-  Sparkles,
-  Navigation,
-  Edit3,
-  CheckCircle2,
-  AlertCircle,
-  BookmarkPlus,
-  Copy,
+  Users,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { EmptyState, PageHeader, Panel, ProgressBar } from "@/components/organizer/ui";
-import { orgCaravansQuery, orgBookingsQuery } from "@/lib/dash-queries";
-import { organizerSaveCaravan, organizerSetCaravanStatus, organizerDeleteCaravan, duplicateCaravan, organizerCaravanReservedSeats } from "@/lib/organizer.functions";
-import { dateTimeFr } from "@/lib/dash-shared";
-import { fcfa, pct } from "@/lib/organizer";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EmptyState, PageHeader } from "@/components/organizer/ui";
+import {
+  DepartureForm,
+  emptyDepartureForm,
+  fieldCls,
+  type DepartureFormState,
+  type DepartureStatus,
+  type KnownRoute,
+} from "@/components/organizer/departures/DepartureForm";
+import { orgBookingsQuery, orgCaravansQuery } from "@/lib/dash-queries";
+import {
+  organizerCaravanReservedSeats,
+  organizerDeleteCaravan,
+  organizerListCaravans,
+  organizerSaveCaravan,
+  organizerSetCaravanStatus,
+} from "@/lib/organizer.functions";
+import { fmt } from "@/lib/organizer";
 import { cn } from "@/lib/utils";
 import { exportPassengerManifestPdf } from "@/lib/pdf-export";
-import { type IntermediateStop, findStopForBoarding } from "@/lib/student-shared";
+import { findStopForBoarding, type IntermediateStop } from "@/lib/student-shared";
 import type { BusLayout } from "@/features/bus-configurator/types";
 import { useSavedBusTemplates } from "@/features/bus-configurator/savedTemplates";
-import { BUS_PRESETS } from "@/features/bus-configurator/presets";
 
 // Le Studio n'est téléchargé qu'au moment où on l'ouvre
 const BusConfigurator = lazy(() =>
@@ -50,1249 +63,802 @@ const BusConfigurator = lazy(() =>
 
 export const Route = createFileRoute("/_authenticated/organizer/caravans")({
   head: () => ({ meta: [{ title: "Départs — Espace King-Bus" }] }),
-  component: CaravansPage,
+  component: DeparturesPage,
 });
 
-type CaravanStatus = "draft" | "pending" | "published" | "full" | "completed" | "cancelled";
+type Departure = Awaited<ReturnType<typeof organizerListCaravans>>[number];
+type Tab = "upcoming" | "drafts" | "past" | "cancelled";
 
-const filters = [
-  { id: "all", label: "Toutes" },
-  { id: "pending", label: "En attente" },
-  { id: "published", label: "Publiées" },
-  { id: "draft", label: "Brouillons" },
-  { id: "cancelled", label: "Annulées" },
-] as const;
+const TABS: { id: Tab; label: string }[] = [
+  { id: "upcoming", label: "À venir" },
+  { id: "drafts", label: "Brouillons" },
+  { id: "past", label: "Passés" },
+  { id: "cancelled", label: "Annulés" },
+];
 
-const statusClass: Record<CaravanStatus, string> = {
-  draft: "bg-neutral-800 text-neutral-400",
-  pending: "bg-warning/15 text-warning border border-warning/30",
-  published: "bg-success/10 text-success",
-  full: "bg-warning/12 text-warning",
-  completed: "bg-info/10 text-info",
-  cancelled: "bg-danger/10 text-danger",
+const STATUS: Record<DepartureStatus, { label: string; cls: string }> = {
+  draft: { label: "Brouillon", cls: "bg-[#EEF0F3] text-[#5B6070]" },
+  pending: { label: "À publier", cls: "bg-[#EEF0F3] text-[#5B6070]" },
+  published: { label: "En vente", cls: "bg-[#16A34A]/10 text-[#16A34A]" },
+  full: { label: "Complet", cls: "bg-kb-ink text-kb-yellow" },
+  completed: { label: "Terminé", cls: "bg-[#EEF0F3] text-[#5B6070]" },
+  cancelled: { label: "Annulé", cls: "bg-danger/10 text-danger" },
 };
 
-const statusLabel: Record<CaravanStatus, string> = {
-  draft: "Brouillon",
-  pending: "En attente de validation",
-  published: "Publiée",
-  full: "Complète",
-  completed: "Terminée",
-  cancelled: "Annulée",
+const DAY = 86_400_000;
+const startOfToday = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
 };
+const tz = { timeZone: "Africa/Dakar" } as const;
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", ...tz });
+const dayKey = (iso: string) => new Date(iso).toLocaleDateString("fr-CA", tz);
+function dayTitle(iso: string) {
+  const key = dayKey(iso);
+  const today = new Date().toLocaleDateString("fr-CA", tz);
+  const tomorrow = new Date(Date.now() + DAY).toLocaleDateString("fr-CA", tz);
+  const yesterday = new Date(Date.now() - DAY).toLocaleDateString("fr-CA", tz);
+  if (key === today) return "Aujourd'hui";
+  if (key === tomorrow) return "Demain";
+  if (key === yesterday) return "Hier";
+  return new Date(iso).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", ...tz });
+}
+/** « AAAA-MM-JJTHH:MM » pour un champ datetime-local (heure de Dakar = UTC). */
+const toInput = (iso: string | null | undefined) => (iso ? new Date(iso).toISOString().slice(0, 16) : "");
+const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
-const amenityMap = {
-  ac: { icon: Snowflake, label: "Climatisation" },
-  wifi: { icon: Wifi, label: "Wi-Fi" },
-  usb: { icon: Plug, label: "Prises USB" },
-  video: { icon: Monitor, label: "Vidéo" },
-} as const;
+function formFrom(c: Departure): DepartureFormState {
+  return {
+    id: c.id,
+    from_label: c.from_label.trim(),
+    to_label: c.to_label.trim(),
+    departure_at: toInput(c.departure_at),
+    pickup: c.pickup ?? "",
+    dropoff: c.dropoff ?? "",
+    price_fcfa: String(c.price_fcfa ?? ""),
+    total_seats: String(c.total_seats ?? ""),
+    amenities: c.amenities ?? [],
+    about: c.cleanAbout ?? "",
+    payment_link: c.payment_link ?? "",
+    status: c.status as DepartureStatus,
+    stops: (c.stops ?? []) as IntermediateStop[],
+    layout: (c.layout as BusLayout | null) ?? undefined,
+    extra_dates: [],
+  };
+}
 
-const emptyForm = {
-  id: undefined as string | undefined,
-  from_label: "",
-  to_label: "",
-  departure_at: "",
-  pickup: "",
-  dropoff: "",
-  price_fcfa: "",
-  total_seats: "",
-  amenities: [] as string[],
-  about: "",
-  payment_link: "",
-  status: "draft" as CaravanStatus,
-  stops: [] as IntermediateStop[],
-  layout: undefined as BusLayout | undefined,
-};
-
-function CaravansPage() {
+function DeparturesPage() {
   const queryClient = useQueryClient();
   const { data: caravans, isLoading } = useQuery(orgCaravansQuery());
-  const { data: dbBookings } = useQuery(orgBookingsQuery());
-  const saveCaravanFn = useServerFn(organizerSaveCaravan);
+  const { data: bookings } = useQuery(orgBookingsQuery());
+  const saveFn = useServerFn(organizerSaveCaravan);
   const setStatusFn = useServerFn(organizerSetCaravanStatus);
-  const deleteCaravanFn = useServerFn(organizerDeleteCaravan);
-  const duplicateCaravanFn = useServerFn(duplicateCaravan);
+  const deleteFn = useServerFn(organizerDeleteCaravan);
   const reservedSeatsFn = useServerFn(organizerCaravanReservedSeats);
-
-  const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const [isConfiguringBus, setIsConfiguringBus] = useState(false);
-  const [form, setForm] = useState(emptyForm);
-  const [deletingCaravan, setDeletingCaravan] = useState<NonNullable<typeof caravans>[number] | null>(null);
-  
-  const [isDuplicateDialogOpen, setIsDuplicateDialogOpen] = useState(false);
-  const [selectedDuplicateId, setSelectedDuplicateId] = useState<string>("");
-
   const { templates: savedTemplates, saveTemplate } = useSavedBusTemplates();
 
-  // Sièges déjà réservés du voyage ouvert dans le Studio : ils y sont verrouillés
+  const [tab, setTab] = useState<Tab>("upcoming");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [form, setFormState] = useState<DepartureFormState>(emptyDepartureForm);
+  const setForm = (fn: (f: DepartureFormState) => DepartureFormState) => setFormState(fn);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [modelDialog, setModelDialog] = useState(false);
+  const [modelName, setModelName] = useState("");
+  const [savingModel, setSavingModel] = useState(false);
+  const [confirm, setConfirm] = useState<{ mode: "cancel" | "delete"; c: Departure } | null>(null);
+
+  // Sièges déjà réservés du départ ouvert dans le Studio : ils y sont verrouillés
   const { data: reservedSeats } = useQuery({
     queryKey: ["organizer", "reserved-seats", form.id],
     queryFn: () => reservedSeatsFn({ data: { caravanId: form.id! } }),
-    enabled: isConfiguringBus && !!form.id,
+    enabled: studioOpen && !!form.id,
     staleTime: 0,
   });
-  const [isSaveModelDialogOpen, setIsSaveModelDialogOpen] = useState(false);
-  const [modelNameInput, setModelNameInput] = useState("");
-  const [isSavingModel, setIsSavingModel] = useState(false);
-  const [modelSaveToast, setModelSaveToast] = useState<string | null>(null);
 
-  const deleteMutation = useMutation({
-    mutationFn: (caravanId: string) => deleteCaravanFn({ data: { caravanId } }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["organizer"] });
-      toast.success("Voyage supprimé définitivement avec succès");
-      setDeletingCaravan(null);
-      setOpen(false);
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
+  const all = caravans ?? [];
+  const activeSeats = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const b of bookings ?? []) {
+      if (b.status === "pending" || b.status === "confirmed") m.set(b.caravanId, (m.get(b.caravanId) ?? 0) + b.seats);
+    }
+    return m;
+  }, [bookings]);
+  const bookedOf = (c: Departure) => Math.max(c.total_seats - c.seats_left, activeSeats.get(c.id) ?? 0);
 
-  const duplicateMutation = useMutation({
-    mutationFn: (caravanId: string) => duplicateCaravanFn({ data: { id: caravanId } }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["organizer"] });
-      toast.success("Voyage dupliqué avec succès en brouillon");
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
+  const knownRoutes = useMemo<KnownRoute[]>(() => {
+    const seen = new Map<string, KnownRoute>();
+    for (const c of [...all].sort((a, b) => b.departure_at.localeCompare(a.departure_at))) {
+      const key = `${c.from_label.trim()}→${c.to_label.trim()}`;
+      if (!seen.has(key))
+        seen.set(key, { from: c.from_label.trim(), to: c.to_label.trim(), pickup: c.pickup, dropoff: c.dropoff, price: c.price_fcfa });
+    }
+    return [...seen.values()].slice(0, 4);
+  }, [all]);
+
+  const today0 = startOfToday();
+  const inTab = (c: Departure, t: Tab) => {
+    const t0 = new Date(c.departure_at).getTime();
+    if (t === "cancelled") return c.status === "cancelled";
+    if (t === "drafts") return c.status === "draft" || c.status === "pending";
+    if (c.status === "cancelled" || c.status === "draft" || c.status === "pending") return false;
+    if (t === "past") return c.status === "completed" || t0 < today0;
+    return c.status !== "completed" && t0 >= today0;
+  };
+  const counts = Object.fromEntries(TABS.map((t) => [t.id, all.filter((c) => inTab(c, t.id)).length])) as Record<Tab, number>;
+
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = all.filter(
+      (c) => inTab(c, tab) && (!q || `${c.from_label} ${c.to_label} ${c.pickup} ${c.dropoff}`.toLowerCase().includes(q)),
+    );
+    list.sort((a, b) =>
+      tab === "past" || tab === "cancelled" ? b.departure_at.localeCompare(a.departure_at) : a.departure_at.localeCompare(b.departure_at),
+    );
+    const groups: { title: string; items: Departure[] }[] = [];
+    for (const c of list) {
+      const title = dayTitle(c.departure_at);
+      const g = groups.at(-1);
+      if (g && g.title === title) g.items.push(c);
+      else groups.push({ title, items: [c] });
+    }
+    return groups;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, tab, query, today0]);
+
+  const upcoming = all.filter((c) => inTab(c, "upcoming"));
+  const week = upcoming.filter((c) => new Date(c.departure_at).getTime() < today0 + 7 * DAY);
+  const weekSold = week.reduce((a, c) => a + bookedOf(c), 0);
+  const weekCap = week.reduce((a, c) => a + c.total_seats, 0);
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["organizer"] });
 
   const saveMutation = useMutation({
-    mutationFn: (data: {
-      id?: string | undefined;
-      from_label: string;
-      to_label: string;
-      departure_at: string;
-      pickup: string;
-      dropoff: string;
-      price_fcfa: number;
-      total_seats: number;
-      amenities?: string[] | undefined;
-      about?: string | undefined;
-      payment_link?: string | undefined;
-      image_url?: string | undefined;
-      status?: "draft" | "pending" | "published" | "full" | "completed" | "cancelled";
-      stops?: IntermediateStop[];
-    }) => saveCaravanFn({ data }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["organizer"] });
-      toast.success(
-        form.status === "draft"
-          ? "Brouillon enregistré"
-          : "Voyage soumis avec succès pour validation par le super admin"
-      );
-      setOpen(false);
+    mutationFn: async ({ f, status }: { f: DepartureFormState; status: DepartureStatus }) => {
+      const base = {
+        from_label: f.from_label.trim(),
+        to_label: f.to_label.trim(),
+        pickup: f.pickup.trim(),
+        dropoff: f.dropoff.trim(),
+        price_fcfa: Number(f.price_fcfa) || 0,
+        total_seats: f.layout?.seats?.length || Number(f.total_seats) || 1,
+        amenities: f.amenities,
+        about: f.about,
+        payment_link: f.payment_link.trim(),
+        status,
+        stops: f.stops.filter((s) => s.city.trim() && s.pickup.trim()),
+        layout: f.layout,
+      };
+      await saveFn({ data: { ...base, id: f.id, departure_at: new Date(f.departure_at).toISOString() } });
+      const extra = f.id ? [] : f.extra_dates.filter(Boolean);
+      for (const d of extra) {
+        await saveFn({ data: { ...base, departure_at: new Date(d).toISOString() } });
+      }
+      return 1 + extra.length;
     },
-    onError: (error: Error) => toast.error(error.message),
+    onSuccess: (n, { f, status }) => {
+      invalidate();
+      setOpen(false);
+      if (f.id) toast.success("Départ enregistré");
+      else if (status === "draft") toast.success(n > 1 ? `${n} brouillons enregistrés` : "Brouillon enregistré");
+      else toast.success(n > 1 ? `${n} départs programmés et mis en vente` : "Départ programmé et mis en vente");
+    },
+    onError: (e: Error) => {
+      invalidate();
+      toast.error(e.message);
+    },
   });
 
   const statusMutation = useMutation({
-    mutationFn: (data: { caravanId: string; status?: "draft" | "pending" | "published" | "full" | "completed" | "cancelled"; hidden?: boolean }) =>
-      setStatusFn({ data }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["organizer"] });
-      toast.success("Statut mis à jour");
+    mutationFn: (data: { caravanId: string; status?: DepartureStatus; hidden?: boolean }) => setStatusFn({ data }),
+    onSuccess: (_r, v) => {
+      invalidate();
+      setConfirm(null);
+      toast.success(
+        v.status === "cancelled"
+          ? "Départ annulé"
+          : v.status === "published"
+            ? "Départ mis en vente"
+            : v.status === "completed"
+              ? "Départ marqué comme terminé"
+              : v.hidden
+                ? "Départ masqué dans l'application"
+                : "Départ visible dans l'application",
+      );
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (e: Error) => toast.error(e.message),
   });
 
-  const rows = useMemo(
-    () =>
-      (caravans ?? []).filter(
-        (c) =>
-          (filter === "all" || c.status === filter) &&
-          (`${c.from_label} ${c.to_label}`.toLowerCase().includes(query.toLowerCase())),
-      ),
-    [caravans, filter, query],
-  );
+  const deleteMutation = useMutation({
+    mutationFn: (caravanId: string) => deleteFn({ data: { caravanId } }),
+    onSuccess: () => {
+      invalidate();
+      setConfirm(null);
+      setOpen(false);
+      toast.success("Départ supprimé");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const openCreate = () => {
-    setForm(emptyForm);
+    setFormState(emptyDepartureForm);
     setOpen(true);
   };
-
-  const openEdit = (c: NonNullable<typeof caravans>[number]) => {
-    setForm({
-      id: c.id,
-      from_label: c.from_label,
-      to_label: c.to_label,
-      departure_at: c.departure_at ? c.departure_at.slice(0, 16) : "",
-      pickup: c.pickup ?? "",
-      dropoff: c.dropoff ?? "",
-      price_fcfa: String(c.price_fcfa ?? ""),
-      total_seats: String(c.total_seats ?? ""),
-      amenities: c.amenities ?? [],
-      about: (c as any).cleanAbout ?? c.about ?? "",
-      payment_link: (c as any).payment_link ?? "",
-      status: c.status as CaravanStatus,
-      stops: ((c as any).stops || []) as IntermediateStop[],
-      layout: (c as any).layout || undefined,
+  const openEdit = (c: Departure) => {
+    setFormState(formFrom(c));
+    setOpen(true);
+  };
+  const openCopy = (c: Departure, reverse: boolean) => {
+    const f = formFrom(c);
+    setFormState({
+      ...f,
+      id: undefined,
+      status: "draft",
+      departure_at: "",
+      ...(reverse
+        ? {
+            from_label: f.to_label,
+            to_label: f.from_label,
+            pickup: f.dropoff,
+            dropoff: f.pickup,
+            stops: [...f.stops].reverse().map((s) => ({ ...s, id: `${s.id}-r`, time_offset: "" })),
+          }
+        : {}),
     });
     setOpen(true);
   };
 
-  const submit = (e: React.FormEvent, targetStatus?: "draft" | "published") => {
-    e.preventDefault();
-    if (!form.from_label || !form.to_label || !form.departure_at) {
-      toast.error("Merci de compléter les champs obligatoires");
+  const submit = (target: "draft" | "publish" | "keep") => {
+    const f = form;
+    const missing = [
+      f.from_label.trim().length < 2 && "la ville de départ",
+      f.to_label.trim().length < 2 && "la ville d'arrivée",
+      !f.departure_at && "la date et l'heure",
+      f.pickup.trim().length < 2 && "le lieu de montée",
+      f.dropoff.trim().length < 2 && "le lieu d'arrivée",
+      f.price_fcfa === "" && "le prix",
+    ].filter(Boolean);
+    if (missing.length) {
+      toast.error(`À compléter : ${missing.join(", ")}.`);
       return;
     }
-    const resolvedStatus =
-      targetStatus ??
-      ((!form.id || form.status === "draft") ? "published" : form.status);
-
-    saveMutation.mutate({
-      id: form.id,
-      from_label: form.from_label,
-      to_label: form.to_label,
-      departure_at: new Date(form.departure_at).toISOString(),
-      pickup: form.pickup,
-      dropoff: form.dropoff,
-      price_fcfa: Number(form.price_fcfa) || 0,
-      total_seats: Number(form.total_seats) || 1,
-      amenities: form.amenities,
-      about: form.about,
-      payment_link: form.payment_link,
-      status: resolvedStatus,
-      stops: form.stops,
-      // @ts-expect-error - Type generated by TanStack Router doesn't reflect latest server fn yet
-      layout: form.layout,
-    });
+    const status: DepartureStatus = target === "draft" ? "draft" : target === "publish" ? "published" : f.status;
+    saveMutation.mutate({ f, status });
   };
+
+  const exportList = (c: Departure) => {
+    const list = (bookings ?? []).filter((b) => b.caravanId === c.id && b.status === "confirmed");
+    if (list.length === 0) {
+      toast.info("Aucun voyageur confirmé sur ce départ pour l'instant.");
+      return;
+    }
+    exportPassengerManifestPdf({
+      organizerName: "KING-BUS",
+      caravanTitle: `${c.from_label.trim()} → ${c.to_label.trim()}`,
+      departureDate: new Date(c.departure_at).toLocaleString("fr-FR", tz),
+      pickupLocation: c.pickup,
+      passengers: list.map((b) => {
+        const stop = findStopForBoarding(c.stops, b.pickupStop ?? undefined);
+        return {
+          name: b.student || "Voyageur",
+          phone: b.phone || "—",
+          university: b.university || "—",
+          pickupStop: stop ? `${stop.city} (${stop.pickup}${stop.time_offset ? ` · ${stop.time_offset}` : ""})` : b.pickupStop,
+          reference: b.reference,
+          seats: b.seats,
+          amount: b.amount,
+          paymentStatus: b.paymentStatus,
+          status: b.status,
+        };
+      }),
+    });
+    toast.success(`Liste de ${list.length} voyageur${list.length > 1 ? "s" : ""} téléchargée`);
+  };
+
+  const isEditingLive = !!form.id && form.status !== "draft" && form.status !== "pending";
+  const editingBooked = form.id ? (activeSeats.get(form.id) ?? 0) : 0;
+  const editing = form.id ? all.find((c) => c.id === form.id) : undefined;
 
   return (
     <>
       <PageHeader
-        title="Lignes & Départs de Bus"
-        subtitle="Programmez, publiez et gérez les trajets officiels King-Bus (Dakar ⇄ Ziguinchor, VIP Nuit, etc.)."
+        title="Départs"
+        subtitle="Programmez les trajets, suivez le remplissage et gérez chaque bus."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsDuplicateDialogOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-white border border-border px-4 py-2.5 text-sm font-bold text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground active:scale-[0.98] transition-all"
-            >
-              <Copy className="size-4" /> Dupliquer un voyage
-            </button>
-            <button
-              type="button"
-              onClick={openCreate}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-primary to-orange-500 px-4 py-2.5 text-sm font-black text-black shadow-md hover:brightness-110 active:scale-[0.98]"
-            >
-              <Plus className="size-4" /> Programmer un voyage bus
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-kb-yellow px-4 text-sm font-extrabold text-kb-ink"
+          >
+            <Plus className="size-4" /> Programmer un départ
+          </button>
         }
       />
 
-      <Panel bodyClassName="p-0">
-        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-muted/60 p-0.5">
-            {filters.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFilter(f.id)}
-                className={cn(
-                  "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
-                  filter === f.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
-                )}
-              >
-                {f.label}
-              </button>
-            ))}
+      <div className="mb-4 grid grid-cols-3 gap-3">
+        {[
+          { label: "Cette semaine", value: isLoading ? "…" : String(week.length), hint: "départs en vente" },
+          { label: "Places vendues", value: isLoading ? "…" : `${weekSold}/${weekCap}`, hint: `${pct(weekSold, weekCap)} % sur 7 jours` },
+          { label: "Brouillons", value: isLoading ? "…" : String(counts.drafts), hint: "à publier" },
+        ].map((s) => (
+          <div key={s.label} className="min-w-0 rounded-[18px] bg-white p-3 shadow-[0_1px_3px_rgba(14,15,19,0.06)] sm:p-4">
+            <p className="truncate text-[10px] font-bold uppercase tracking-[0.12em] text-[#5B6070] sm:text-[11px]">{s.label}</p>
+            <p className="mt-1 truncate text-xl font-black text-[#121317] sm:text-2xl">{s.value}</p>
+            <p className="truncate text-[11px] text-[#5B6070]">{s.hint}</p>
           </div>
-          <label className="relative ml-auto flex min-w-[220px] items-center">
-            <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
-            <span className="sr-only">Rechercher un départ</span>
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Destination, trajet…"
-              className="h-9 w-full rounded-xl border border-border bg-card pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-            />
-          </label>
-        </div>
+        ))}
+      </div>
 
-        {isLoading ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">Chargement des caravanes…</p>
-        ) : rows.length === 0 ? (
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="flex gap-1 overflow-x-auto rounded-full bg-white p-1 shadow-[0_1px_3px_rgba(14,15,19,0.06)]">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-extrabold transition-colors",
+                tab === t.id ? "bg-kb-ink text-white" : "text-[#5B6070] hover:text-[#121317]",
+              )}
+            >
+              {t.label}
+              <span className={cn("text-[10px]", tab === t.id ? "text-kb-yellow" : "text-[#9BA0AC]")}>{counts[t.id]}</span>
+            </button>
+          ))}
+        </div>
+        <label className="relative ml-auto flex w-full items-center sm:w-64">
+          <Search className="pointer-events-none absolute left-3 size-4 text-[#9BA0AC]" />
+          <span className="sr-only">Rechercher un départ</span>
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Ville, gare…"
+            className={cn(fieldCls, "h-10 rounded-full pl-9")}
+          />
+        </label>
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-32 animate-pulse rounded-[20px] bg-white" />
+          ))}
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="rounded-[20px] bg-white">
           <EmptyState
             icon={Bus}
-            message="Aucun départ ne correspond à ce filtre. Programmez un départ pour commencer à vendre des places."
+            message={
+              query
+                ? "Aucun départ ne correspond à cette recherche."
+                : tab === "upcoming"
+                  ? "Aucun départ à venir. Programmez le prochain pour ouvrir la vente."
+                  : tab === "drafts"
+                    ? "Aucun brouillon."
+                    : tab === "past"
+                      ? "Aucun départ passé."
+                      : "Aucun départ annulé."
+            }
             cta={
-              <button
-                type="button"
-                onClick={openCreate}
-                className="rounded-xl bg-gradient-primary px-4 py-2.5 text-sm font-bold text-primary-foreground"
-              >
-                Programmer un départ
-              </button>
+              tab === "upcoming" && !query ? (
+                <button type="button" onClick={openCreate} className="rounded-[12px] bg-kb-yellow px-4 py-2.5 text-sm font-extrabold text-kb-ink">
+                  Programmer un départ
+                </button>
+              ) : undefined
             }
           />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-                  <th className="px-5 py-3 font-semibold">Départ</th>
-                  <th className="px-5 py-3 font-semibold">Date</th>
-                  <th className="px-5 py-3 font-semibold">Places</th>
-                  <th className="px-5 py-3 font-semibold">Remplissage</th>
-                  <th className="px-5 py-3 font-semibold">Prix</th>
-                  <th className="px-5 py-3 font-semibold">Statut</th>
-                  <th className="px-5 py-3 font-semibold">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {rows.map((c) => {
-                  const booked = c.total_seats - c.seats_left;
-                  return (
-                    <tr key={c.id} className="transition-colors hover:bg-muted/40">
-                      <td className="px-5 py-4">
-                        <span className="flex items-center gap-3">
-                          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-primary">
-                            <MapPin className="size-4" />
-                          </span>
-                          <span className="min-w-0">
-                            <button
-                              type="button"
-                              onClick={() => openEdit(c)}
-                              className="block truncate font-semibold hover:underline"
-                            >
-                              {c.from_label} → {c.to_label}
-                            </button>
-                            <span className="block text-[11px] text-muted-foreground">
-                              Réf. {c.id.slice(0, 8).toUpperCase()}
-                            </span>
-                            {(c as any).stops && (c as any).stops.length > 0 && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full mt-1 w-fit">
-                                <Navigation className="size-2.5" />
-                                {(c as any).stops.length} escale{(c as any).stops.length > 1 ? "s" : ""} ({(c as any).stops.map((s: any) => s.city).join(", ")})
-                              </span>
-                            )}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="px-5 py-4 text-muted-foreground">{dateTimeFr(c.departure_at)}</td>
-                      <td className="px-5 py-4 font-semibold">
-                        {booked}/{c.total_seats}
-                      </td>
-                      <td className="px-5 py-4">
-                        <span className="flex min-w-[120px] items-center gap-2">
-                          <ProgressBar value={pct(booked, c.total_seats)} />
-                          <span className="text-xs font-bold">{pct(booked, c.total_seats)}%</span>
-                        </span>
-                      </td>
-                      <td className="px-5 py-4 font-semibold">{fcfa(c.price_fcfa)}</td>
-                      <td className="px-5 py-4">
-                        <span className="flex flex-col gap-0.5">
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold w-fit",
-                              statusClass[c.status as CaravanStatus],
-                            )}
-                          >
-                            {c.status === "pending" && <Clock className="size-3" />}
-                            {statusLabel[c.status as CaravanStatus]}
-                          </span>
-                          {c.status === "pending" && (
-                            <span className="text-[10px] font-medium text-amber-500">
-                              Lien de paiement en attente
-                            </span>
-                          )}
-                        </span>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {c.status === "draft" ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                statusMutation.mutate({ caravanId: c.id, status: "published" })
-                              }
-                              className="text-xs font-bold text-success hover:underline"
-                            >
-                              Publier
-                            </button>
-                          ) : null}
-                          {c.status !== "cancelled" && c.status !== "completed" && (
-                            <button
-                              type="button"
-                              onClick={() => openEdit(c)}
-                              className="text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline"
-                            >
-                              Modifier
-                            </button>
-                          )}
-                          {c.status === "published" && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                statusMutation.mutate({
-                                  caravanId: c.id,
-                                  hidden: !c.is_hidden,
-                                })
-                              }
-                              className="text-xs font-bold text-muted-foreground hover:underline"
-                            >
-                              {c.is_hidden ? "Afficher" : "Masquer"}
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const caravanBookings = (dbBookings ?? []).filter((b) => b.caravanId === c.id && b.status === "confirmed");
-                              if (caravanBookings.length === 0) {
-                                toast.info("Aucun voyageur inscrit sur ce départ pour l'instant.");
-                                return;
-                              }
-                              exportPassengerManifestPdf({
-                                organizerName: "Espace Organisateur",
-                                caravanTitle: `${c.from_label} ➔ ${c.to_label}`,
-                                departureDate: dateTimeFr(c.departure_at),
-                                pickupLocation: c.pickup,
-                                passengers: caravanBookings.map((b) => {
-                                  const rawStop = (b as any).pickupStop;
-                                  const matchedStop = findStopForBoarding((c as any).stops, rawStop);
-                                  const formattedStop = matchedStop
-                                    ? `${matchedStop.city} (${matchedStop.pickup}${matchedStop.time_offset ? ` · ⏰ Passage: ${matchedStop.time_offset}` : ""})`
-                                    : rawStop || undefined;
-                                  return {
-                                    name: b.student || "Étudiant",
-                                    phone: b.phone || "—",
-                                    university: b.university || "—",
-                                    pickupStop: formattedStop,
-                                    reference: b.reference,
-                                    seats: b.seats,
-                                    amount: b.amount,
-                                    paymentStatus: b.paymentStatus,
-                                    status: b.status,
-                                  };
-                                }),
-                              });
-                              toast.success("Manifeste PDF généré !", {
-                                description: `${caravanBookings.length} passagers exportés pour ${c.from_label} ➔ ${c.to_label}.`,
-                              });
-                            }}
-                            title="Télécharger le manifeste PDF des passagers pour ce car"
-                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-xs font-bold text-foreground shadow-2xs hover:bg-muted"
-                          >
-                            <FileText className="size-3 text-primary" /> PDF
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setDeletingCaravan(c)}
-                            title="Supprimer définitivement ce voyage"
-                            className="inline-flex items-center gap-1 rounded-lg border border-danger/30 bg-danger/5 px-2 py-1 text-xs font-bold text-danger hover:bg-danger/15 transition-colors"
-                          >
-                            <Trash2 className="size-3" /> Supprimer
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto rounded-2xl sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-extrabold">
-              {form.id ? "Modifier le voyage" : "Programmer un nouveau voyage"}
-            </DialogTitle>
-            <DialogDescription>
-              Renseignez les informations du trajet. Votre voyage sera transmis à l'administration pour validation et association du lien de paiement officiel Wave Business.
-            </DialogDescription>
-          </DialogHeader>
-
-
-
-          <form className="space-y-4" onSubmit={submit}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Départ</span>
-                <input
-                  value={form.from_label}
-                  onChange={(e) => setForm((f) => ({ ...f, from_label: e.target.value }))}
-                  placeholder="Ziguinchor"
-                  className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Destination</span>
-                <input
-                  value={form.to_label}
-                  onChange={(e) => setForm((f) => ({ ...f, to_label: e.target.value }))}
-                  placeholder="Dakar"
-                  className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Date et heure de départ</span>
-                <input
-                  type="datetime-local"
-                  value={form.departure_at}
-                  onChange={(e) => setForm((f) => ({ ...f, departure_at: e.target.value }))}
-                  className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Nombre de places</span>
-                <input
-                  type="number"
-                  value={form.total_seats}
-                  onChange={(e) => setForm((f) => ({ ...f, total_seats: e.target.value }))}
-                  placeholder="70"
-                  className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Lieu de départ</span>
-                <input
-                  value={form.pickup}
-                  onChange={(e) => setForm((f) => ({ ...f, pickup: e.target.value }))}
-                  placeholder="Campus social UASZ"
-                  className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Lieu d'arrivée</span>
-                <input
-                  value={form.dropoff}
-                  onChange={(e) => setForm((f) => ({ ...f, dropoff: e.target.value }))}
-                  placeholder="Gare routière de Dakar"
-                  className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Prix (FCFA)</span>
-                <input
-                  type="number"
-                  value={form.price_fcfa}
-                  onChange={(e) => setForm((f) => ({ ...f, price_fcfa: e.target.value }))}
-                  placeholder="8500"
-                  className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                />
-              </label>
-              <label className="block sm:col-span-2">
-                <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Lien de paiement Wave/Orange (Optionnel)</span>
-                <input
-                  type="url"
-                  value={form.payment_link}
-                  onChange={(e) => setForm((f) => ({ ...f, payment_link: e.target.value }))}
-                  placeholder="https://pay.wave.com/m/..."
-                  className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-                />
-              </label>
-            </div>
-
-            {/* ── Escales & Tarifs par tronçon ── */}
-            <div className="rounded-2xl border border-border/80 bg-muted/20 p-4 space-y-3.5 shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-bold tracking-tight text-foreground flex items-center gap-1.5">
-                    <Navigation className="size-4 text-amber-500" />
-                    Escales & Tarifs par tronçon (Optionnel)
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Permettez aux passagers de monter en cours de route avec un tarif adapté (ex: Fatick à 9 000 FCFA pour Dakar ➔ Ziguinchor).
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const newStop: IntermediateStop = {
-                      id: `stop-${Date.now()}`,
-                      city: "",
-                      pickup: "",
-                      price_fcfa: Math.max(0, (Number(form.price_fcfa) || 10000) - 2000),
-                      time_offset: "",
-                    };
-                    setForm((f) => ({ ...f, stops: [...f.stops, newStop] }));
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-all"
-                >
-                  <Plus className="size-3.5" />
-                  Ajouter une escale
-                </button>
-              </div>
-
-              {/* Notice explicative King-Bus */}
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-700 dark:text-amber-300 flex items-start gap-2">
-                <Clock className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-                <span>
-                  <strong>Heure d'embarquement aux escales :</strong> L'heure approximative indiquée pour chaque escale apparaîtra <strong>directement sur le billet du voyageur</strong>. Cela lui permet d'arriver à l'heure précise du passage du car et non à l'heure du départ initial de la gare.
-                </span>
-              </div>
-
-              {/* Quick Presets for Senegal */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                  <Sparkles className="size-3 text-amber-500" /> Raccourcis Sénégal :
-                </span>
-                {[
-                  { city: "Fatick", pickup: "Rond-point Fatick / Station", price_fcfa: 9000, time_offset: "09:30" },
-                  { city: "Kaolack", pickup: "Garage Nioro / Station Total", price_fcfa: 8000, time_offset: "10:30" },
-                  { city: "Mbour", pickup: "Croisement Saly / Mbour", price_fcfa: 10500, time_offset: "08:15" },
-                ].map((preset) => (
-                  <button
-                    key={preset.city}
-                    type="button"
-                    onClick={() => {
-                      if (form.stops.some((s) => s.city.toLowerCase() === preset.city.toLowerCase())) {
-                        toast.info(`L'escale ${preset.city} est déjà ajoutée.`);
-                        return;
-                      }
-                      setForm((f) => ({
-                        ...f,
-                        stops: [
-                          ...f.stops,
-                          {
-                            id: `stop-${Date.now()}-${preset.city.toLowerCase()}`,
-                            city: preset.city,
-                            pickup: preset.pickup,
-                            price_fcfa: preset.price_fcfa,
-                            time_offset: preset.time_offset,
-                          },
-                        ],
-                      }));
-                      toast.success(`Escale ${preset.city} (${preset.price_fcfa.toLocaleString("fr-FR")} F · ~${preset.time_offset}) ajoutée !`);
-                    }}
-                    className="text-[11px] font-medium rounded-lg border border-border bg-card px-2.5 py-1 hover:border-amber-500/60 hover:text-amber-600 transition-all"
-                  >
-                    + {preset.city} ({preset.price_fcfa.toLocaleString("fr-FR")} F · ~{preset.time_offset})
-                  </button>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {rows.map((g) => (
+            <section key={g.title}>
+              <h2 className="mb-2 px-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#5B6070] first-letter:uppercase">
+                {g.title} <span className="text-[#9BA0AC]">· {g.items.length}</span>
+              </h2>
+              <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                {g.items.map((c) => (
+                  <DepartureCard
+                    key={c.id}
+                    c={c}
+                    booked={bookedOf(c)}
+                    hasActiveBookings={(activeSeats.get(c.id) ?? 0) > 0}
+                    onEdit={() => openEdit(c)}
+                    onCopy={(reverse) => openCopy(c, reverse)}
+                    onExport={() => exportList(c)}
+                    onStatus={(data) => statusMutation.mutate({ caravanId: c.id, ...data })}
+                    onCancel={() => setConfirm({ mode: "cancel", c })}
+                    onDelete={() => setConfirm({ mode: "delete", c })}
+                  />
                 ))}
-              </div>
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
 
-              {/* Configured stops list */}
-              {form.stops.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-border/70 p-3.5 text-center text-xs text-muted-foreground">
-                  Aucune escale intermédiaire configurée pour ce départ. Les passagers paieront le tarif plein ({form.price_fcfa || "0"} FCFA).
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {form.stops.map((stop, index) => (
-                    <div
-                      key={stop.id}
-                      className="rounded-xl border border-border bg-card p-3 space-y-2.5 shadow-2xs"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-black text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                          <MapPin className="size-3.5" />
-                          Escale #{index + 1}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setForm((f) => ({
-                              ...f,
-                              stops: f.stops.filter((s) => s.id !== stop.id),
-                            }))
-                          }
-                          className="text-xs text-danger hover:underline flex items-center gap-1 font-medium"
-                          title="Supprimer cette escale"
-                        >
-                          <Trash2 className="size-3" /> Supprimer
-                        </button>
-                      </div>
-
-                      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                        <div>
-                          <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                            Ville étape
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="Ex: Fatick"
-                            value={stop.city}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setForm((f) => ({
-                                ...f,
-                                stops: f.stops.map((s) => (s.id === stop.id ? { ...s, city: val } : s)),
-                              }));
-                            }}
-                            className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-primary"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                            Lieu de montée
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="Ex: Rond-point Fatick"
-                            value={stop.pickup}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setForm((f) => ({
-                                ...f,
-                                stops: f.stops.map((s) => (s.id === stop.id ? { ...s, pickup: val } : s)),
-                              }));
-                            }}
-                            className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-primary"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-1 flex items-center gap-1">
-                            <Clock className="size-3" /> Heure estimée de passage
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="Ex: 09:30"
-                            value={stop.time_offset || ""}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setForm((f) => ({
-                                ...f,
-                                stops: f.stops.map((s) => (s.id === stop.id ? { ...s, time_offset: val } : s)),
-                              }));
-                            }}
-                            className="h-9 w-full rounded-lg border border-amber-500/40 bg-amber-500/5 px-2.5 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-amber-500"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                            Tarif depuis cet arrêt (FCFA)
-                          </label>
-                          <input
-                            type="number"
-                            placeholder="Ex: 9000"
-                            value={stop.price_fcfa || ""}
-                            onChange={(e) => {
-                              const val = Number(e.target.value) || 0;
-                              setForm((f) => ({
-                                ...f,
-                                stops: f.stops.map((s) => (s.id === stop.id ? { ...s, price_fcfa: val } : s)),
-                              }));
-                            }}
-                            className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-bold outline-none focus:ring-2 focus:ring-primary"
-                          />
-                        </div>
-                      </div>
-                      <div className="mt-2.5">
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                          Lien de paiement Wave/Orange (Optionnel)
-                        </label>
-                        <input
-                          type="url"
-                          placeholder="Ex: https://pay.wave.com/m/..."
-                          value={stop.payment_link || ""}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setForm((f) => ({
-                              ...f,
-                              stops: f.stops.map((s) => (s.id === stop.id ? { ...s, payment_link: val } : s)),
-                            }));
-                          }}
-                          className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-xs font-medium outline-none focus:ring-2 focus:ring-primary"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+      {/* Formulaire : plein écran sur téléphone */}
+      <Dialog open={open} onOpenChange={(o) => !saveMutation.isPending && setOpen(o)}>
+        <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-[#F3F4F6] p-0 sm:h-[92vh] sm:max-w-3xl sm:rounded-[24px] [&>button]:hidden">
+          <div className="flex items-center gap-3 bg-kb-ink px-4 py-3 text-white sm:px-6 sm:py-4">
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="truncate font-brand text-lg font-black italic sm:text-xl">
+                {form.id ? "Modifier le départ" : "Programmer un départ"}
+              </DialogTitle>
+              <DialogDescription className="truncate text-xs text-white/55">
+                {form.id
+                  ? `${form.from_label} → ${form.to_label}${editingBooked ? ` · ${editingBooked} place${editingBooked > 1 ? "s" : ""} réservée${editingBooked > 1 ? "s" : ""}` : ""}`
+                  : "Remplissez le trajet, l'horaire et le prix : le reste est facultatif."}
+              </DialogDescription>
             </div>
+            <button
+              type="button"
+              aria-label="Fermer"
+              onClick={() => setOpen(false)}
+              className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-white/10"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
 
-            {/* Configuration du Plan du Bus */}
-            <div className="rounded-2xl border border-border/80 bg-muted/20 p-4 space-y-3.5 shadow-2xs mt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-bold tracking-tight text-foreground flex items-center gap-1.5">
-                    <Bus className="size-4 text-amber-500" />
-                    Configuration du Bus (Plan)
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Choisissez un modèle enregistré ou personnalisez un nouveau plan pour permettre aux passagers de choisir leur siège.
-                  </p>
-                </div>
+          <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6">
+            <DepartureForm
+              form={form}
+              setForm={setForm}
+              knownRoutes={knownRoutes}
+              savedTemplates={savedTemplates}
+              hasBookings={editingBooked > 0}
+              onOpenStudio={() => setStudioOpen(true)}
+              onSaveModel={() => {
+                setModelName(form.layout?.name || `${form.from_label || "Bus"} ${form.layout?.seats.length ?? 0} places`);
+                setModelDialog(true);
+              }}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#E3E5EA] bg-white px-4 py-3 pb-[max(env(safe-area-inset-bottom),12px)] sm:px-6">
+            {editing && (
+              <button
+                type="button"
+                onClick={() => setConfirm({ mode: editingBooked > 0 ? "cancel" : "delete", c: editing })}
+                className="mr-auto inline-flex h-11 items-center gap-1.5 rounded-[12px] px-2 text-xs font-extrabold text-danger"
+              >
+                {editingBooked > 0 ? <Ban className="size-4" /> : <Trash2 className="size-4" />}
+                <span className="hidden sm:inline">{editingBooked > 0 ? "Annuler le départ" : "Supprimer"}</span>
+              </button>
+            )}
+            <div className="ml-auto flex flex-1 items-center justify-end gap-2 sm:flex-none">
+              {!isEditingLive && (
                 <button
                   type="button"
-                  onClick={() => setIsConfiguringBus(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-bold text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 transition-all"
-                >
-                  <Edit3 className="size-3.5" />
-                  {form.layout ? "Éditer le plan (Studio 2.5D)" : "Dessiner un plan"}
-                </button>
-              </div>
-
-              {/* Sélecteur direct de modèle réutilisable */}
-              <div className="space-y-1.5 pt-1">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
-                  Appliquer un modèle de bus
-                </label>
-                <select
-                  value=""
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (!val) return;
-                    if (val.startsWith("custom:")) {
-                      const templateId = val.replace("custom:", "");
-                      const t = savedTemplates.find((item) => item.id === templateId);
-                      if (t) {
-                        setForm((f) => ({
-                          ...f,
-                          layout: t.layout,
-                          total_seats: String(t.capacity),
-                        }));
-                        setModelSaveToast(`Modèle "${t.name}" appliqué (${t.capacity} places) !`);
-                        setTimeout(() => setModelSaveToast(null), 3000);
-                      }
-                    } else {
-                      const found = BUS_PRESETS.find((p) => p.id === val);
-                      if (found) {
-                        const newLayout: BusLayout = {
-                          id: 'layout_' + Date.now(),
-                          name: found.name,
-                          type: found.id === 'hiace-15' ? 'minibus' : found.id === 'tata-vip-50' ? 'standard' : 'custom',
-                          capacity: found.seats.length,
-                          width: found.width,
-                          height: found.height,
-                          seats: found.seats.map((s, idx) => ({ ...s, id: 'seat_' + idx, number: s.number ?? idx + 1 })),
-                          doors: found.doors.map((d, idx) => ({ ...d, id: 'door_' + idx })),
-                          driverArea: { ...found.driverArea },
-                          showGrid: true,
-                          snapToGrid: true,
-                          gridSize: 15,
-                        };
-                        setForm((f) => ({
-                          ...f,
-                          layout: newLayout,
-                          total_seats: String(found.seats.length),
-                        }));
-                        setModelSaveToast(`Modèle "${found.name}" appliqué (${found.seats.length} places) !`);
-                        setTimeout(() => setModelSaveToast(null), 3000);
-                      }
-                    }
-                  }}
-                  className="h-9 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold outline-none focus:ring-2 focus:ring-primary"
-                >
-                  <option value="">📂 Choisir un modèle enregistré dans la liste...</option>
-                  {savedTemplates.length > 0 && (
-                    <optgroup label="⭐ Mes Modèles Enregistrés">
-                      {savedTemplates.map((t) => (
-                        <option key={t.id} value={`custom:${t.id}`}>
-                          ⭐ {t.name} ({t.capacity} places)
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <optgroup label="🚌 Modèles Standards King-Bus">
-                    {BUS_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.seats.length} places)
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </div>
-
-              {/* Statut et bouton pour sauvegarder le plan actuel comme modèle réutilisable */}
-              {form.layout && (
-                <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-background/80 border border-border/60 text-xs">
-                  <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                    <CheckCircle2 className="size-3.5" />
-                    <span>
-                      Plan actif : {(form.layout as any).name || "Personnalisé"} ({(form.layout as any).seats?.length || 0} places)
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModelNameInput((form.layout as any).name || `${form.from_label || "Bus"} ${(form.layout as any).seats?.length || 0} places`);
-                      setIsSaveModelDialogOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 text-[11px] font-bold transition-colors"
-                    title="Sauvegarder ce plan pour pouvoir le réutiliser sur un autre départ"
-                  >
-                    <BookmarkPlus className="size-3" />
-                    <span>Enregistrer comme modèle réutilisable</span>
-                  </button>
-                </div>
-              )}
-
-              {modelSaveToast && (
-                <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 p-2 rounded-lg border border-emerald-500/20 animate-in fade-in">
-                  ✓ {modelSaveToast}
-                </div>
-              )}
-            </div>
-
-            <div className="block mt-4">
-              <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">
-                Équipements
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {(Object.keys(amenityMap) as Array<keyof typeof amenityMap>).map((key) => {
-                  const { icon: Icon, label } = amenityMap[key];
-                  const active = form.amenities.includes(key);
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() =>
-                        setForm((f) => ({
-                          ...f,
-                          amenities: active
-                            ? f.amenities.filter((a) => a !== key)
-                            : [...f.amenities, key],
-                        }))
-                      }
-                      className={cn(
-                        "flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors",
-                        active
-                          ? "border-primary-accent bg-primary-accent/10 text-primary-accent"
-                          : "border-border bg-card text-muted-foreground hover:bg-muted/50"
-                      )}
-                    >
-                      <Icon className="size-4" />
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Description</span>
-              <textarea
-                rows={3}
-                value={form.about}
-                onChange={(e) => setForm((f) => ({ ...f, about: e.target.value }))}
-                placeholder="Bus climatisé, Wi-Fi, une pause à Kaolack…"
-                className="w-full rounded-xl border border-border bg-card p-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-              />
-            </label>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="rounded-xl border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"
-                >
-                  Annuler
-                </button>
-                {form.id && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const found = caravans?.find((c) => c.id === form.id);
-                      if (found) {
-                        setDeletingCaravan(found);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-sm font-bold text-danger hover:bg-danger/20 transition-colors"
-                  >
-                    <Trash2 className="size-4" /> Supprimer ce voyage
-                  </button>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                {(!form.id || form.status === "draft") && (
-                  <button
-                    type="button"
-                    disabled={saveMutation.isPending}
-                    onClick={(e) => submit(e, "draft")}
-                    className="rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold text-muted-foreground hover:text-foreground hover:bg-muted"
-                  >
-                    Enregistrer en brouillon
-                  </button>
-                )}
-                <button
-                  type="submit"
                   disabled={saveMutation.isPending}
-                  className="rounded-xl bg-gradient-primary px-5 py-2.5 text-sm font-bold text-primary-foreground shadow-md hover:opacity-95 active:scale-[0.98] disabled:opacity-60"
+                  onClick={() => submit("draft")}
+                  className="h-11 rounded-[12px] bg-[#F3F4F6] px-4 text-sm font-extrabold text-[#121317] disabled:opacity-60"
                 >
-                  {saveMutation.isPending
-                    ? "Traitement…"
-                    : (!form.id || form.status === "draft"
-                      ? "Publier le voyage"
-                      : "Enregistrer les modifications")}
+                  Brouillon
                 </button>
-              </div>
+              )}
+              <button
+                type="button"
+                disabled={saveMutation.isPending}
+                onClick={() => submit(isEditingLive ? "keep" : "publish")}
+                className="h-11 flex-1 rounded-[12px] bg-kb-yellow px-5 text-sm font-extrabold text-kb-ink disabled:opacity-60 sm:flex-none"
+              >
+                {saveMutation.isPending
+                  ? "Enregistrement…"
+                  : isEditingLive
+                    ? "Enregistrer"
+                    : form.extra_dates.length > 0
+                      ? `Mettre en vente (${form.extra_dates.length + 1} départs)`
+                      : "Mettre en vente"}
+              </button>
             </div>
-          </form>
+          </div>
         </DialogContent>
       </Dialog>
 
-      {/* Bus Configurator Full Screen Dialog */}
-      <Dialog open={isConfiguringBus} onOpenChange={setIsConfiguringBus}>
+      {/* Studio plein écran */}
+      <Dialog open={studioOpen} onOpenChange={setStudioOpen}>
         <DialogContent
           aria-describedby={undefined}
           className="!fixed !inset-0 !left-0 !top-0 !translate-x-0 !translate-y-0 !w-auto !h-auto !max-w-none !max-h-none !rounded-none !border-0 !p-0 !gap-0 overflow-hidden bg-[#F3F4F6] data-[state=open]:!zoom-in-100 data-[state=closed]:!zoom-out-100 [&>button]:hidden"
         >
           <DialogTitle className="sr-only">Studio KING-BUS : plan du bus</DialogTitle>
-          {isConfiguringBus && (
+          {studioOpen && (
             <Suspense
-              fallback={
-                <div className="grid h-full place-items-center bg-kb-ink text-sm font-bold text-white">
-                  Ouverture du Studio…
-                </div>
-              }
+              fallback={<div className="grid h-full place-items-center bg-kb-ink text-sm font-bold text-white">Ouverture du Studio…</div>}
             >
-            <BusConfigurator
-              initialLayout={form.layout as BusLayout}
-              lockedSeatIds={reservedSeats?.seatIds ?? []}
-              onClose={() => setIsConfiguringBus(false)}
-              onSave={(layout) => {
-                setForm((f) => ({ ...f, layout, total_seats: String(layout.seats.length) }));
-                setIsConfiguringBus(false);
-                toast.success(`Plan appliqué (${layout.seats.length} places). Enregistrez le voyage pour le valider.`);
-              }}
-            />
+              <BusConfigurator
+                initialLayout={form.layout as BusLayout}
+                lockedSeatIds={reservedSeats?.seatIds ?? []}
+                onClose={() => setStudioOpen(false)}
+                onSave={(layout) => {
+                  setForm((f) => ({ ...f, layout, total_seats: String(layout.seats.length) }));
+                  setStudioOpen(false);
+                  toast.success(`Plan appliqué (${layout.seats.length} places). Enregistrez le départ pour le valider.`);
+                }}
+              />
             </Suspense>
           )}
         </DialogContent>
       </Dialog>
 
-      {/* Modal de sauvegarde d'un modèle de bus depuis la caravane */}
-      <Dialog open={isSaveModelDialogOpen} onOpenChange={setIsSaveModelDialogOpen}>
-        <DialogContent className="max-w-md rounded-2xl p-6">
-          <DialogHeader className="space-y-1.5 text-left">
-            <div className="flex items-center gap-2.5">
-              <div className="size-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                <BookmarkPlus className="size-5" />
-              </div>
-              <div>
-                <DialogTitle className="text-base font-black text-foreground">
-                  Enregistrer comme modèle de bus
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground">
-                  Donnez un nom à ce modèle pour le réutiliser directement lors de la création d'autres départs.
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-
-          <div className="space-y-4 pt-2">
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">
-                Nom du modèle
-              </label>
-              <input
-                type="text"
-                autoFocus
-                value={modelNameInput}
-                onChange={(e) => setModelNameInput(e.target.value)}
-                placeholder="Ex: Tata VIP 55 Élite, Minibus 15 Places..."
-                className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-
-            {form.layout && (
-              <div className="rounded-xl border border-border bg-muted/40 p-3 text-xs space-y-1 text-muted-foreground">
-                <div className="flex justify-between">
-                  <span>Places configurées :</span>
-                  <strong className="text-foreground font-black">
-                    {(form.layout as any).seats?.length || 0} places
-                  </strong>
-                </div>
-                <div className="flex justify-between">
-                  <span>Portes :</span>
-                  <span className="font-semibold text-foreground">
-                    {(form.layout as any).doors?.length || 0}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsSaveModelDialogOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:bg-muted transition-colors"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                disabled={!modelNameInput.trim() || !form.layout || isSavingModel}
-                onClick={async () => {
-                  if (!form.layout || isSavingModel) return;
-                  setIsSavingModel(true);
-                  try {
-                    const saved = await saveTemplate(modelNameInput.trim(), form.layout as BusLayout);
-                    if (!saved) return; // remplacement refusé : on peut changer le nom
-                    setIsSaveModelDialogOpen(false);
-                    setModelSaveToast(`Modèle "${saved.name}" enregistré ! Vous pouvez le réutiliser directement pour vos autres départs.`);
-                    setTimeout(() => setModelSaveToast(null), 4000);
-                  } catch (err) {
-                    toast.error(err instanceof Error ? err.message : "Le modèle n'a pas pu être enregistré");
-                  } finally {
-                    setIsSavingModel(false);
-                  }
-                }}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-black font-black text-xs shadow-lg shadow-amber-500/25 hover:brightness-110 active:scale-95 transition-all disabled:opacity-50"
-              >
-                {isSavingModel ? "Enregistrement…" : "Enregistrer le modèle"}
-              </button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Boîte de confirmation de suppression d'un voyage */}
-      <Dialog open={!!deletingCaravan} onOpenChange={(isOpen) => !isOpen && setDeletingCaravan(null)}>
-        <DialogContent className="max-w-md rounded-2xl p-6">
-          <DialogHeader className="space-y-2 text-left">
-            <div className="flex items-center gap-3">
-              <div className="grid size-11 place-items-center rounded-2xl bg-danger/10 text-danger shrink-0">
-                <Trash2 className="size-5" />
-              </div>
-              <div>
-                <DialogTitle className="text-lg font-black text-foreground">
-                  Supprimer ce voyage ?
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground">
-                  Cette action est définitive et irréversible.
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-
-          {deletingCaravan && (
-            <div className="my-2 space-y-3">
-              <div className="rounded-xl border border-border bg-muted/40 p-3.5 text-xs space-y-1.5">
-                <div className="flex justify-between">
-                  <span className="font-semibold text-muted-foreground">Trajet :</span>
-                  <span className="font-bold text-foreground">
-                    {deletingCaravan.from_label} → {deletingCaravan.to_label}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="font-semibold text-muted-foreground">Départ :</span>
-                  <span className="font-medium text-foreground">
-                    {dateTimeFr(deletingCaravan.departure_at)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="font-semibold text-muted-foreground">Référence :</span>
-                  <span className="font-mono text-muted-foreground">
-                    {deletingCaravan.id.slice(0, 8).toUpperCase()}
-                  </span>
-                </div>
-              </div>
-
-              {deletingCaravan.total_seats - deletingCaravan.seats_left > 0 && (
-                <div className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger space-y-1">
-                  <div className="flex items-center gap-1.5 font-bold">
-                    <AlertCircle className="size-4 shrink-0" />
-                    Attention : Réservations actives !
-                  </div>
-                  <p className="leading-relaxed text-[11px] text-danger/90">
-                    Ce voyage compte actuellement{" "}
-                    <strong className="underline">
-                      {deletingCaravan.total_seats - deletingCaravan.seats_left} passager(s) inscrit(s)
-                    </strong>
-                    . La suppression effacera définitivement ce départ ainsi que tous les billets associés.
-                  </p>
-                </div>
-              )}
-
-              <p className="text-xs text-muted-foreground">
-                Êtes-vous absolument sûr de vouloir supprimer ce départ de l'espace King-Bus ?
-              </p>
-            </div>
-          )}
-
-          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
-            <button
-              type="button"
-              disabled={deleteMutation.isPending}
-              onClick={() => setDeletingCaravan(null)}
-              className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
-            >
+      {/* Enregistrer le plan comme modèle */}
+      <Dialog open={modelDialog} onOpenChange={setModelDialog}>
+        <DialogContent className="max-w-md rounded-[24px] p-6">
+          <DialogTitle className="flex items-center gap-2 text-base font-extrabold">
+            <BookmarkPlus className="size-5" /> Enregistrer comme modèle de bus
+          </DialogTitle>
+          <DialogDescription className="text-xs text-[#5B6070]">
+            Le modèle sera proposé à toute l'équipe pour les prochains départs.
+          </DialogDescription>
+          <input
+            autoFocus
+            value={modelName}
+            onChange={(e) => setModelName(e.target.value)}
+            placeholder="Ex. Tata VIP 55 places"
+            className={fieldCls}
+          />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setModelDialog(false)} className="h-10 rounded-[12px] px-4 text-sm font-bold text-[#5B6070]">
               Annuler
             </button>
             <button
               type="button"
-              disabled={deleteMutation.isPending || !deletingCaravan}
-              onClick={() => {
-                if (deletingCaravan) {
-                  deleteMutation.mutate(deletingCaravan.id);
+              disabled={!modelName.trim() || !form.layout || savingModel}
+              onClick={async () => {
+                if (!form.layout) return;
+                setSavingModel(true);
+                try {
+                  const saved = await saveTemplate(modelName.trim(), form.layout);
+                  if (!saved) return;
+                  setModelDialog(false);
+                  toast.success(`Modèle « ${saved.name} » enregistré`);
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Le modèle n'a pas pu être enregistré");
+                } finally {
+                  setSavingModel(false);
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-danger px-4 py-2 text-xs font-bold text-white hover:bg-danger/90 active:scale-95 disabled:opacity-60 transition-all shadow-sm"
+              className="h-10 rounded-[12px] bg-kb-yellow px-4 text-sm font-extrabold text-kb-ink disabled:opacity-50"
             >
-              <Trash2 className="size-3.5" />
-              {deleteMutation.isPending ? "Suppression en cours…" : "Supprimer définitivement"}
+              {savingModel ? "Enregistrement…" : "Enregistrer"}
             </button>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* DUPLICATE DIALOG */}
-      <Dialog open={isDuplicateDialogOpen} onOpenChange={setIsDuplicateDialogOpen}>
-        <DialogContent className="max-w-md sm:rounded-3xl border-border/40 p-6">
-          <DialogHeader className="mb-4">
-            <DialogTitle className="text-xl font-black">Dupliquer un voyage</DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground mt-1">
-              Sélectionnez un voyage existant pour copier ses informations (trajet, arrêts, prix, plan de bus) et planifier un nouveau départ.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-muted-foreground ml-1">Sélectionnez le voyage à copier</label>
-              <select
-                value={selectedDuplicateId}
-                onChange={(e) => setSelectedDuplicateId(e.target.value)}
-                className="w-full rounded-xl border-2 border-border/50 bg-muted/20 px-3 py-2.5 text-sm font-medium focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10 transition-all"
-              >
-                <option value="">-- Choisir un départ --</option>
-                {(caravans || []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.from_label} ⇄ {c.to_label} ({c.price_fcfa} FCFA) - {c.departure_at ? dateTimeFr(c.departure_at) : 'Pas de date'}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border mt-6">
-              <button
-                type="button"
-                onClick={() => setIsDuplicateDialogOpen(false)}
-                className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                disabled={!selectedDuplicateId}
-                onClick={() => {
-                  const selected = caravans?.find(c => c.id === selectedDuplicateId);
-                  if (selected) {
-                    setIsDuplicateDialogOpen(false);
-                    openEdit(selected);
-                    setForm(prev => ({
-                      ...prev,
-                      id: undefined, // Create a new one instead of updating
-                      status: "draft",
-                    }));
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground hover:brightness-110 active:scale-95 disabled:opacity-60 transition-all shadow-sm"
-              >
-                <Copy className="size-3.5" />
-                Copier et configurer
-              </button>
-            </div>
-          </div>
+      {/* Annuler / supprimer */}
+      <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
+        <DialogContent className="max-w-md rounded-[24px] p-6">
+          {confirm && (
+            <ConfirmBody
+              mode={confirm.mode}
+              c={confirm.c}
+              booked={activeSeats.get(confirm.c.id) ?? 0}
+              pending={statusMutation.isPending || deleteMutation.isPending}
+              onClose={() => setConfirm(null)}
+              onConfirm={() =>
+                confirm.mode === "cancel"
+                  ? statusMutation.mutate({ caravanId: confirm.c.id, status: "cancelled" })
+                  : deleteMutation.mutate(confirm.c.id)
+              }
+            />
+          )}
         </DialogContent>
       </Dialog>
+    </>
+  );
+}
+
+function DepartureCard({
+  c,
+  booked,
+  hasActiveBookings,
+  onEdit,
+  onCopy,
+  onExport,
+  onStatus,
+  onCancel,
+  onDelete,
+}: {
+  c: Departure;
+  booked: number;
+  hasActiveBookings: boolean;
+  onEdit: () => void;
+  onCopy: (reverse: boolean) => void;
+  onExport: () => void;
+  onStatus: (data: { status?: DepartureStatus; hidden?: boolean }) => void;
+  onCancel: () => void;
+  onDelete: () => void;
+}) {
+  const status = STATUS[c.status as DepartureStatus] ?? STATUS.draft;
+  const fill = pct(booked, c.total_seats);
+  const isDraft = c.status === "draft" || c.status === "pending";
+  const isPast = new Date(c.departure_at).getTime() < Date.now();
+  const layout = c.layout as BusLayout | null;
+  const stops = c.stops ?? [];
+
+  return (
+    <li className={cn("rounded-[20px] bg-white p-4 shadow-[0_1px_3px_rgba(14,15,19,0.06)]", c.status === "cancelled" && "opacity-70")}>
+      <div className="flex items-start gap-4">
+        <div className="w-16 shrink-0">
+          <p className="font-brand text-2xl font-black italic leading-none text-[#121317]">{timeOf(c.departure_at)}</p>
+          <p className="mt-1 whitespace-nowrap text-[11px] font-bold text-[#5B6070]">{fmt(c.price_fcfa)} F</p>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <button type="button" onClick={onEdit} className="min-w-0 text-left">
+              <p className="truncate text-[15px] font-extrabold text-[#121317]">
+                {c.from_label.trim()} <span className="text-kb-yellow">→</span> {c.to_label.trim()}
+              </p>
+              <p className="truncate text-xs text-[#5B6070]">{c.pickup}</p>
+            </button>
+            <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold", status.cls)}>{status.label}</span>
+          </div>
+
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {c.is_hidden && c.status === "published" && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF0F3] px-2 py-0.5 text-[10px] font-extrabold text-[#5B6070]">
+                <EyeOff className="size-3" /> Masqué
+              </span>
+            )}
+            {stops.length > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-kb-yellow/20 px-2 py-0.5 text-[10px] font-extrabold text-[#121317]">
+                <Navigation className="size-3" /> {stops.map((s) => s.city).join(", ")}
+              </span>
+            )}
+            {layout?.seats?.length ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF0F3] px-2 py-0.5 text-[10px] font-extrabold text-[#5B6070]">
+                <Bus className="size-3" /> {layout.name || "Plan"}
+              </span>
+            ) : null}
+          </div>
+
+          <div className="mt-3 flex items-center gap-3">
+            <span className="block h-2 flex-1 overflow-hidden rounded-full bg-[#EEF0F3]">
+              <span className="block h-full rounded-full bg-kb-yellow" style={{ width: `${Math.min(100, fill)}%` }} />
+            </span>
+            <span className="shrink-0 text-xs font-extrabold text-[#121317]">
+              {booked}/{c.total_seats} <span className="font-semibold text-[#5B6070]">places</span>
+            </span>
+          </div>
+
+          <div className="mt-3 flex items-center gap-2">
+            {isDraft ? (
+              <button
+                type="button"
+                onClick={() => onStatus({ status: "published" })}
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[10px] bg-kb-yellow px-3 text-xs font-extrabold text-kb-ink"
+              >
+                <Send className="size-3.5" /> Mettre en vente
+              </button>
+            ) : (
+              <Link
+                to="/organizer/passengers"
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[10px] bg-kb-ink px-3 text-xs font-extrabold text-white"
+              >
+                <Users className="size-3.5 text-kb-yellow" /> Voyageurs
+              </Link>
+            )}
+            {c.status !== "cancelled" && (
+              <button
+                type="button"
+                onClick={onEdit}
+                aria-label="Modifier"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-[#F3F4F6] px-3 text-xs font-extrabold text-[#121317]"
+              >
+                <Pencil className="size-3.5" /> <span className="hidden sm:inline">Modifier</span>
+              </button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label="Plus d'actions"
+                className="ml-auto grid size-9 place-items-center rounded-[10px] bg-[#F3F4F6] text-[#121317]"
+              >
+                <MoreHorizontal className="size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60 rounded-2xl">
+                <DropdownMenuItem onClick={onExport} className="gap-2">
+                  <FileText className="size-4" /> Liste des voyageurs (PDF)
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onCopy(false)} className="gap-2">
+                  <Copy className="size-4" /> Dupliquer
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onCopy(true)} className="gap-2">
+                  <ArrowLeftRight className="size-4" /> Programmer le retour
+                </DropdownMenuItem>
+                {c.status === "published" && (
+                  <DropdownMenuItem onClick={() => onStatus({ hidden: !c.is_hidden })} className="gap-2">
+                    {c.is_hidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+                    {c.is_hidden ? "Afficher dans l'application" : "Masquer dans l'application"}
+                  </DropdownMenuItem>
+                )}
+                {isPast && (c.status === "published" || c.status === "full") && (
+                  <DropdownMenuItem onClick={() => onStatus({ status: "completed" })} className="gap-2">
+                    <CalendarCheck className="size-4" /> Marquer comme terminé
+                  </DropdownMenuItem>
+                )}
+                {(c.status !== "cancelled" || !hasActiveBookings) && <DropdownMenuSeparator />}
+                {c.status !== "cancelled" && c.status !== "completed" && (
+                  <DropdownMenuItem onClick={onCancel} className="gap-2 text-danger focus:bg-danger/10 focus:text-danger">
+                    <Ban className="size-4" /> Annuler le départ
+                  </DropdownMenuItem>
+                )}
+                {!hasActiveBookings && (
+                  <DropdownMenuItem onClick={onDelete} className="gap-2 text-danger focus:bg-danger/10 focus:text-danger">
+                    <Trash2 className="size-4" /> Supprimer
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function ConfirmBody({
+  mode,
+  c,
+  booked,
+  pending,
+  onClose,
+  onConfirm,
+}: {
+  mode: "cancel" | "delete";
+  c: Departure;
+  booked: number;
+  pending: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const cancel = mode === "cancel";
+  return (
+    <>
+      <DialogTitle className="flex items-center gap-2 text-lg font-extrabold">
+        <span className="grid size-10 place-items-center rounded-2xl bg-danger/10 text-danger">
+          {cancel ? <Ban className="size-5" /> : <Trash2 className="size-5" />}
+        </span>
+        {cancel ? "Annuler ce départ ?" : "Supprimer ce départ ?"}
+      </DialogTitle>
+      <DialogDescription className="text-sm text-[#5B6070]">
+        {c.from_label.trim()} → {c.to_label.trim()} ·{" "}
+        {new Date(c.departure_at).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", ...tz })}
+      </DialogDescription>
+      {cancel ? (
+        <p className="rounded-[14px] bg-[#F3F4F6] p-3 text-xs leading-relaxed text-[#121317]">
+          La vente s'arrête et le départ n'apparaît plus dans l'application.
+          {booked > 0 && (
+            <>
+              {" "}
+              <strong className="text-danger">
+                {booked} place{booked > 1 ? "s" : ""} déjà réservée{booked > 1 ? "s" : ""} :
+              </strong>{" "}
+              prévenez ces voyageurs et remboursez-les depuis « Réservations ».
+            </>
+          )}
+        </p>
+      ) : (
+        <p className="flex items-start gap-2 rounded-[14px] bg-[#F3F4F6] p-3 text-xs leading-relaxed text-[#121317]">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-kb-yellow" />
+          Le départ est effacé définitivement. Aucune réservation active ne sera touchée.
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <button type="button" disabled={pending} onClick={onClose} className="h-10 rounded-[12px] px-4 text-sm font-bold text-[#5B6070]">
+          Retour
+        </button>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={onConfirm}
+          className="h-10 rounded-[12px] bg-danger px-4 text-sm font-extrabold text-white disabled:opacity-60"
+        >
+          {pending ? "Patientez…" : cancel ? "Annuler le départ" : "Supprimer"}
+        </button>
+      </div>
     </>
   );
 }

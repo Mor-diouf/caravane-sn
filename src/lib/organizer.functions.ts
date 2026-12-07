@@ -49,7 +49,7 @@ export const duplicateCaravan = createServerFn({ method: "POST" })
       .eq("organizer_id", organizerId)
       .maybeSingle();
       
-    if (fetchError || !existing) throw new Error("Caravane introuvable");
+    if (fetchError || !existing) throw new Error("Départ introuvable");
     
     // Clean up fields for the duplicated caravan
     const { id, created_at, updated_at, status, bookings, seats_left, ...copyData } = existing as any;
@@ -315,9 +315,23 @@ export const organizerDeleteCaravan = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (fetchErr) throw new Error(fetchErr.message);
-    if (!caravan) throw new Error("Caravane introuvable ou non autorisée.");
+    if (!caravan) throw new Error("Départ introuvable ou non autorisé.");
 
-    // Delete caravan (cascade will delete associated bookings, tickets, payments, reviews, favorites)
+    // La suppression efface en cascade réservations, billets et paiements :
+    // interdite dès qu'un voyageur a réservé (on annule le départ à la place).
+    const { count: activeBookings, error: countErr } = await client
+      .from("bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("caravan_id", data.caravanId)
+      .in("status", ["pending", "confirmed"]);
+    if (countErr) throw new Error(countErr.message);
+    if ((activeBookings ?? 0) > 0) {
+      throw new Error(
+        `Ce départ a ${activeBookings} réservation${activeBookings! > 1 ? "s" : ""} : annulez-le plutôt que de le supprimer, pour garder la trace des paiements.`,
+      );
+    }
+
+    // Plus aucune réservation active : suppression (cascade sur les réservations annulées)
     const { error: deleteErr } = await client
       .from("caravans")
       .delete()
