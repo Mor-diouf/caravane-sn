@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { EmptyState, PageHeader, Panel, ProgressBar } from "@/components/organizer/ui";
 import { orgCaravansQuery, orgBookingsQuery } from "@/lib/dash-queries";
-import { organizerSaveCaravan, organizerSetCaravanStatus, organizerDeleteCaravan, duplicateCaravan } from "@/lib/organizer.functions";
+import { organizerSaveCaravan, organizerSetCaravanStatus, organizerDeleteCaravan, duplicateCaravan, organizerCaravanReservedSeats } from "@/lib/organizer.functions";
 import { dateTimeFr } from "@/lib/dash-shared";
 import { fcfa, pct } from "@/lib/organizer";
 import { cn } from "@/lib/utils";
@@ -122,6 +122,7 @@ function CaravansPage() {
   const setStatusFn = useServerFn(organizerSetCaravanStatus);
   const deleteCaravanFn = useServerFn(organizerDeleteCaravan);
   const duplicateCaravanFn = useServerFn(duplicateCaravan);
+  const reservedSeatsFn = useServerFn(organizerCaravanReservedSeats);
 
   const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
   const [query, setQuery] = useState("");
@@ -134,6 +135,14 @@ function CaravansPage() {
   const [selectedDuplicateId, setSelectedDuplicateId] = useState<string>("");
 
   const { templates: savedTemplates, saveTemplate } = useSavedBusTemplates();
+
+  // Sièges déjà réservés du voyage ouvert dans le Studio : ils y sont verrouillés
+  const { data: reservedSeats } = useQuery({
+    queryKey: ["organizer", "reserved-seats", form.id],
+    queryFn: () => reservedSeatsFn({ data: { caravanId: form.id! } }),
+    enabled: isConfiguringBus && !!form.id,
+    staleTime: 0,
+  });
   const [isSaveModelDialogOpen, setIsSaveModelDialogOpen] = useState(false);
   const [modelNameInput, setModelNameInput] = useState("");
   const [isSavingModel, setIsSavingModel] = useState(false);
@@ -1030,13 +1039,20 @@ function CaravansPage() {
 
       {/* Bus Configurator Full Screen Dialog */}
       <Dialog open={isConfiguringBus} onOpenChange={setIsConfiguringBus}>
-        <DialogContent className="max-w-[100vw] w-screen h-screen max-h-[100vh] p-0 rounded-none border-none sm:rounded-none !bg-[#0B0D12] overflow-hidden">
+        <DialogContent
+          aria-describedby={undefined}
+          className="!fixed !inset-0 !left-0 !top-0 !translate-x-0 !translate-y-0 !w-auto !h-auto !max-w-none !max-h-none !rounded-none !border-0 !p-0 !gap-0 overflow-hidden bg-[#F3F4F6] data-[state=open]:!zoom-in-100 data-[state=closed]:!zoom-out-100 [&>button]:hidden"
+        >
+          <DialogTitle className="sr-only">Studio KING-BUS : plan du bus</DialogTitle>
           {isConfiguringBus && (
             <BusConfigurator
               initialLayout={form.layout as BusLayout}
+              lockedSeatIds={reservedSeats?.seatIds ?? []}
+              onClose={() => setIsConfiguringBus(false)}
               onSave={(layout) => {
                 setForm((f) => ({ ...f, layout, total_seats: String(layout.seats.length) }));
                 setIsConfiguringBus(false);
+                toast.success(`Plan appliqué (${layout.seats.length} places). Enregistrez le voyage pour le valider.`);
               }}
             />
           )}

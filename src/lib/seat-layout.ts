@@ -7,8 +7,8 @@
  * déjà vendus redeviendraient « libres » et pourraient être revendus.
  */
 
-type AnySeat = { id?: unknown; number?: unknown; [key: string]: unknown };
-type AnyLayout = { seats?: unknown; [key: string]: unknown } | null | undefined;
+type AnySeat = { id?: unknown; number?: unknown };
+type AnyLayout = { seats?: unknown } | null | undefined;
 
 const seatsOf = (layout: AnyLayout): AnySeat[] =>
   layout && Array.isArray(layout.seats) ? (layout.seats as AnySeat[]) : [];
@@ -72,7 +72,7 @@ export function reconcileSeatIds<T extends AnyLayout>(oldLayout: AnyLayout, newL
     return { ...seat, id };
   });
 
-  return { ...newLayout, seats };
+  return { ...newLayout, seats } as T;
 }
 
 /**

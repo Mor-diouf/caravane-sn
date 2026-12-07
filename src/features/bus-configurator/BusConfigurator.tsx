@@ -1,685 +1,693 @@
-import React, { useState } from 'react';
-import { useBusStudio } from './hooks/useBusStudio';
-import { BusCanvas } from './components/BusCanvas';
-import { Toolbar } from './components/Toolbar';
-import { PropertiesPanel } from './components/PropertiesPanel';
-import { BusLayout, BusSeat } from './types';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Bus,
-  Layers,
-  Box,
-  ShieldCheck,
-  Settings,
-  Compass,
-  Eye,
-  Edit3,
-  Armchair,
-  CheckCircle2,
-  BookmarkPlus,
-  Trash2,
-  FolderOpen,
   ArrowLeft,
-  Sparkles,
+  Check,
+  CheckCircle2,
+  Eye,
+  FolderOpen,
+  Maximize2,
+  Minus,
+  Pencil,
+  Plus,
+  Redo2,
+  Save,
+  SlidersHorizontal,
+  Trash2,
+  TriangleAlert,
+  Undo2,
+  Wrench,
+  X,
 } from 'lucide-react';
+import { useBusStudio } from './hooks/useBusStudio';
+import { StudioCanvas } from './components/StudioCanvas';
+import { InspectorPanel, ToolsPanel } from './components/StudioPanels';
 import { useSavedBusTemplates } from './savedTemplates';
-import { SavedBusTemplate } from './types';
 import { BUS_PRESETS } from './presets';
+import type { BusLayout, BusSeat, SavedBusTemplate } from './types';
+import { PassengerSeatMap } from '@/components/PassengerSeatMap';
+import { KingBusCrown } from '@/components/KingBusWordmark';
 import { cn } from '@/lib/utils';
 
 interface BusConfiguratorProps {
   initialLayout?: BusLayout;
+  /** Voyage en cours d'édition : « Appliquer au voyage » renvoie le plan. */
   onSave?: (layout: BusLayout) => void;
+  /** Bouton de fermeture de l'en-tête. */
+  onClose?: () => void;
+  /** Sièges déjà réservés sur le voyage : verrouillés. */
+  lockedSeatIds?: string[];
 }
 
-export const BusConfigurator: React.FC<BusConfiguratorProps> = ({ initialLayout, onSave }) => {
-  const {
-    layout,
-    setLayout,
-    selectedElement,
-    setSelectedElement,
-    selectedSeat,
-    selectedDoor,
-    nextSeatNumber,
-    addSeat,
-    addRow,
-    moveSeat,
-    updateSeat,
-    deleteSeat,
-    addDoor,
-    moveDoor,
-    deleteDoor,
-    moveDriver,
-    renumberSeatsAuto,
-    loadPreset,
-    clearSeats,
-    toggleGrid,
-    toggleSnap,
-    updateDimensions,
-    loadLayout,
-  } = useBusStudio(initialLayout || 'tata-vip-50');
+type Toast = { message: string; tone: 'ok' | 'error' };
+type MobilePanel = 'tools' | 'inspector' | null;
 
+const isTyping = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+
+/**
+ * Studio KING-BUS : dessin du plan d'un bus (sièges, portes, chauffeur).
+ * Style du flyer (noir / jaune), utilisable à la souris comme au doigt.
+ */
+export const BusConfigurator: React.FC<BusConfiguratorProps> = ({ initialLayout, onSave, onClose, lockedSeatIds }) => {
+  const studio = useBusStudio(initialLayout || 'tata-vip-50', { lockedSeatIds });
+  const { layout, selectedElement, setSelectedElement } = studio;
   const { templates, source: templatesSource, saveTemplate, deleteTemplate } = useSavedBusTemplates();
-  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'editor' | 'preview'>('editor');
-  const [activeNav, setActiveNav] = useState<'bus' | 'plans' | 'models' | 'configs' | 'settings'>('bus');
-  const [isIsometric3D, setIsIsometric3D] = useState(true);
-  const [use3DSeats, setUse3DSeats] = useState(false);
-  const [simulatedSelectedSeat, setSimulatedSelectedSeat] = useState<BusSeat | null>(null);
-  const [savedSuccess, setSavedSuccess] = useState(false);
+  const [mode, setMode] = useState<'edit' | 'preview'>('edit');
+  const [mobilePanel, setMobilePanel] = useState<MobilePanel>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // Modal pour nommer et enregistrer le modèle
-  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
-  const [templateNameInput, setTemplateNameInput] = useState('');
-  const [templateToast, setTemplateToast] = useState<string | null>(null);
+  const notify = useCallback((message: string, tone: Toast['tone'] = 'ok') => {
+    setToast({ message, tone });
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), tone === 'error' ? 5000 : 3000);
+  }, []);
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
 
-  const handleSaveToCaravan = () => {
-    if (onSave) {
-      onSave(layout);
-    } else {
-      localStorage.setItem('kingbus_last_saved_layout', JSON.stringify(layout, null, 2));
-    }
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 3000);
+  /** Affiche le message d'une action refusée. */
+  const report = (error: string | null, success?: string) => {
+    if (error) notify(error, 'error');
+    else if (success) notify(success);
   };
 
-  const showTemplateToast = (message: string, ms = 3500) => {
-    setTemplateToast(message);
-    setTimeout(() => setTemplateToast(null), ms);
+  // ---------- Zoom ----------
+  const canvasBox = useRef<HTMLDivElement>(null);
+  const [boxWidth, setBoxWidth] = useState(0);
+  const [zoom, setZoom] = useState<number | 'fit'>('fit');
+  useLayoutEffect(() => {
+    const el = canvasBox.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setBoxWidth(entry!.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const fitScale = boxWidth > 0 ? Math.min(1, (boxWidth - 32) / layout.width) : 1;
+  const scale = zoom === 'fit' ? fitScale : zoom;
+  const zoomBy = (delta: number) =>
+    setZoom(Math.round(Math.max(0.4, Math.min(1.6, scale + delta)) * 10) / 10);
+
+  // ---------- Clavier ----------
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e.target) || libraryOpen || saveOpen || mode !== 'edit') return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        studio.undo();
+      } else if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+        e.preventDefault();
+        studio.redo();
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedElement) {
+        e.preventDefault();
+        if (selectedElement.type === 'seat') report(studio.deleteSeat(selectedElement.id));
+        else if (selectedElement.type === 'door') studio.deleteDoor(selectedElement.id);
+      } else if (e.key === 'Escape') {
+        setSelectedElement(null);
+      } else if (e.key.startsWith('Arrow') && selectedElement) {
+        e.preventDefault();
+        const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+        const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+        studio.nudgeSelected(dx, dy);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // Sur téléphone, toucher un élément (sans le déplacer) ouvre ses propriétés
+  const select = (elem: typeof selectedElement) => {
+    setSelectedElement(elem);
+    if (!elem && mobilePanel === 'inspector') setMobilePanel(null);
+  };
+  const openInspector = (elem: typeof selectedElement) => {
+    setSelectedElement(elem);
+    setMobilePanel('inspector');
   };
 
-  const handleConfirmSaveTemplate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSavingTemplate) return;
-    const finalName = templateNameInput.trim() || layout.name || 'Mon Modèle Bus';
-    setIsSavingTemplate(true);
-    try {
-      const saved = await saveTemplate(finalName, layout);
-      if (!saved) return; // remplacement refusé : la fenêtre reste ouverte pour changer le nom
-      setIsSaveModalOpen(false);
-      showTemplateToast(`Modèle "${saved.name}" enregistré avec succès !`);
-    } catch (err) {
-      showTemplateToast(err instanceof Error ? err.message : "Le modèle n'a pas pu être enregistré", 5000);
-    } finally {
-      setIsSavingTemplate(false);
-    }
+  const problems = studio.overlappingIds.size + studio.duplicateNumberIds.size;
+  const warningIds = new Set([...studio.overlappingIds, ...studio.duplicateNumberIds]);
+
+  const handleApply = () => {
+    if (!onSave) return;
+    if (layout.seats.length === 0) return notify('Ajoutez au moins un siège avant d\'appliquer le plan.', 'error');
+    if (
+      problems > 0 &&
+      !window.confirm(
+        'Certains sièges se chevauchent ou ont un numéro vide ou en double. Appliquer quand même ce plan au voyage ?',
+      )
+    )
+      return;
+    onSave(layout);
   };
 
-  const handleDeleteTemplate = async (t: SavedBusTemplate) => {
-    if (!confirm(`Supprimer le modèle "${t.name}" ?`)) return;
-    try {
-      await deleteTemplate(t.id);
-      showTemplateToast(`Modèle "${t.name}" supprimé`, 2500);
-    } catch (err) {
-      showTemplateToast(err instanceof Error ? err.message : "Le modèle n'a pas pu être supprimé", 5000);
-    }
+  const confirmClear = () => {
+    const kept = studio.lockedIds.size;
+    if (
+      window.confirm(
+        kept > 0
+          ? `Retirer tous les sièges libres ? Les ${kept} sièges réservés restent.`
+          : 'Retirer tous les sièges du plan ?',
+      )
+    )
+      studio.clearSeats();
   };
+
+  const toolsPanel = (
+    <ToolsPanel
+      layout={layout}
+      lockedCount={studio.lockedIds.size}
+      onAddSeat={() => {
+        studio.addSeat();
+        setMobilePanel(null);
+      }}
+      onAddRow={() => {
+        studio.addRow();
+        setMobilePanel(null);
+      }}
+      onAddDoor={() => {
+        studio.addDoor('right');
+        setMobilePanel(null);
+      }}
+      onFillCapacity={(n) => report(studio.fillCapacity(n), `Le bus a maintenant ${n} places.`)}
+      onRenumber={() => {
+        studio.renumberSeats();
+        notify('Sièges numérotés de l\'avant vers l\'arrière.');
+      }}
+      onClear={confirmClear}
+      onToggleGrid={studio.toggleGrid}
+      onToggleSnap={studio.toggleSnap}
+      onOpenLibrary={() => setLibraryOpen(true)}
+      onSaveTemplate={() => setSaveOpen(true)}
+    />
+  );
+
+  const inspectorPanel = (
+    <InspectorPanel
+      layout={layout}
+      selectedElement={selectedElement}
+      selectedSeat={studio.selectedSeat}
+      selectedDoor={studio.selectedDoor}
+      lockedIds={studio.lockedIds}
+      overlappingIds={studio.overlappingIds}
+      duplicateNumberIds={studio.duplicateNumberIds}
+      onRenameBus={studio.renameBus}
+      onUpdateDimensions={studio.updateDimensions}
+      onUpdateSeat={studio.updateSeat}
+      onDuplicateSeat={studio.duplicateSeat}
+      onDeleteSeat={(id) => report(studio.deleteSeat(id))}
+      onUpdateDoor={studio.updateDoor}
+      onDeleteDoor={studio.deleteDoor}
+      onSelect={openInspector}
+    />
+  );
+
+  const headerIcon =
+    'grid size-10 shrink-0 place-items-center rounded-[12px] border border-kb-line bg-kb-ink-2 text-white transition-colors hover:bg-kb-line disabled:opacity-35 disabled:hover:bg-kb-ink-2';
 
   return (
-    <div className="relative h-screen w-full bg-[#0B0D12] text-[#FDFBF7] flex flex-col overflow-hidden font-sans select-none">
-      {/* Toast d'information modèle enregistré */}
-      {templateToast && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-600/95 text-white text-xs font-black shadow-2xl border border-emerald-400/50 backdrop-blur-md animate-in fade-in slide-in-from-top-4 duration-200">
-          <CheckCircle2 className="size-4" />
-          <span>{templateToast}</span>
-        </div>
-      )}
-
-      {/* Modal pour donner un nom et sauvegarder le modèle */}
-      {isSaveModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-md rounded-3xl bg-[#111722] border border-slate-700/80 p-6 shadow-2xl text-white space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="size-10 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
-                <BookmarkPlus className="size-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-white tracking-tight">
-                  Enregistrer ce modèle de bus
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Donnez un nom à ce modèle pour le réutiliser directement sur toutes vos futures caravanes.
-                </p>
-              </div>
-            </div>
-
-            <form onSubmit={handleConfirmSaveTemplate} className="space-y-4 pt-2">
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Nom du modèle
-                </label>
-                <input
-                  type="text"
-                  autoFocus
-                  value={templateNameInput}
-                  onChange={(e) => setTemplateNameInput(e.target.value)}
-                  placeholder="Ex: Tata VIP 55 Élite, Minibus Touba 15 places..."
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900/80 px-3.5 py-2.5 text-xs font-bold text-white outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
-                />
-              </div>
-
-              <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3 text-xs space-y-1 text-slate-300">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Capacité totale :</span>
-                  <strong className="text-amber-400 font-extrabold">{layout.seats.length} places</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Portes configurées :</span>
-                  <span className="font-semibold text-white">{layout.doors.length}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Dimensions :</span>
-                  <span className="font-mono text-slate-400">{layout.width} × {layout.height}px</span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsSaveModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  disabled={!templateNameInput.trim() || isSavingTemplate}
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-black font-black text-xs shadow-lg shadow-amber-500/25 hover:brightness-110 active:scale-95 transition-all disabled:opacity-50"
-                >
-                  {isSavingTemplate ? 'Enregistrement…' : 'Enregistrer le modèle'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Halo d'ambiance volumétrique de fond (Dark Luxury Tech) */}
-      <div className="pointer-events-none absolute -top-40 -left-40 size-[600px] rounded-full bg-orange-600/10 blur-[130px]" />
-      <div className="pointer-events-none absolute -bottom-40 -right-40 size-[600px] rounded-full bg-amber-500/10 blur-[130px]" />
-      <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 size-[900px] rounded-full bg-sky-900/5 blur-[150px]" />
-
-      {/* 1. BARRE FLOTTANTE SUPÉRIEURE (PILL BAR) */}
-      <div className="relative z-30 pt-4 px-6 max-w-7xl mx-auto w-full">
-        <Toolbar
-          onAddSeat={() => addSeat('standard')}
-          onAddRow={addRow}
-          onAddDoor={() => addDoor('right')}
-          onRenumberAuto={renumberSeatsAuto}
-          onClear={clearSeats}
-          onLoadPreset={loadPreset}
-          savedTemplates={templates}
-          onLoadSavedTemplate={(t) => {
-            loadLayout(t.layout);
-            setTemplateToast(`Modèle "${t.name}" chargé !`);
-            setTimeout(() => setTemplateToast(null), 2500);
-          }}
-          onOpenSaveTemplateModal={() => {
-            setTemplateNameInput(layout.name || 'Mon Modèle VIP');
-            setIsSaveModalOpen(true);
-          }}
-          showGrid={layout.showGrid}
-          snapToGrid={layout.snapToGrid}
-          onToggleGrid={toggleGrid}
-          onToggleSnap={toggleSnap}
-          nextSeatNumber={nextSeatNumber}
-          onSave={handleSaveToCaravan}
-          savedSuccess={savedSuccess}
-        />
-      </div>
-
-      {/* 2. ESPACE CENTRAL : MENU GAUCHE + CANVAS 2.5D + PANNEAU DROIT */}
-      <div className="relative z-20 flex-1 flex items-stretch p-6 gap-6 max-w-7xl mx-auto w-full min-h-0">
-        {/* SIDEBAR DE NAVIGATION GAUCHE (comme sur la capture 3D) */}
-        <aside className="w-48 shrink-0 flex flex-col justify-between py-6 px-3 rounded-3xl bg-[#111722]/70 backdrop-blur-2xl border border-slate-800/80 shadow-[0_20px_50px_rgba(0,0,0,0.8)] overflow-y-auto custom-scrollbar">
-          {/* Menu principal */}
-          <nav className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveNav('bus')}
-              className={cn(
-                'flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer',
-                activeNav === 'bus'
-                  ? 'bg-gradient-to-r from-orange-500/25 to-amber-500/15 border border-orange-500/50 text-orange-400 shadow-[0_0_15px_rgba(255,87,34,0.3)]'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-              )}
-            >
-              <Bus className="size-4" />
-              <span>Bus</span>
+    <div className="fixed inset-0 z-[70] flex select-none flex-col overflow-hidden bg-[#F3F4F6] font-sans text-[#121317]">
+      {/* ---------- En-tête ---------- */}
+      <header className="shrink-0 bg-kb-ink px-3 py-3 text-white sm:px-5">
+        <div className="mx-auto flex max-w-[1400px] items-center gap-2 sm:gap-3">
+          {onClose && (
+            <button type="button" onClick={onClose} aria-label="Fermer le Studio" className={headerIcon}>
+              <ArrowLeft className="size-5" />
             </button>
+          )}
 
-            <button
-              type="button"
-              onClick={() => setActiveNav('plans')}
-              className={cn(
-                'flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer',
-                activeNav === 'plans'
-                  ? 'bg-gradient-to-r from-orange-500/25 to-amber-500/15 border border-orange-500/50 text-orange-400 shadow-[0_0_15px_rgba(255,87,34,0.3)]'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-              )}
-            >
-              <Layers className="size-4" />
-              <span>Plans</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveNav('models')}
-              className={cn(
-                'flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer',
-                activeNav === 'models'
-                  ? 'bg-gradient-to-r from-orange-500/25 to-amber-500/15 border border-orange-500/50 text-orange-400 shadow-[0_0_15px_rgba(255,87,34,0.3)]'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-              )}
-            >
-              <Box className="size-4" />
-              <span>Modèles</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveNav('configs')}
-              className={cn(
-                'flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer',
-                activeNav === 'configs'
-                  ? 'bg-gradient-to-r from-orange-500/25 to-amber-500/15 border border-orange-500/50 text-orange-400 shadow-[0_0_15px_rgba(255,87,34,0.3)]'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-              )}
-            >
-              <ShieldCheck className="size-4" />
-              <span>Configurations</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveNav('settings')}
-              className={cn(
-                'flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer',
-                activeNav === 'settings'
-                  ? 'bg-gradient-to-r from-orange-500/25 to-amber-500/15 border border-orange-500/50 text-orange-400 shadow-[0_0_15px_rgba(255,87,34,0.3)]'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
-              )}
-            >
-              <Settings className="size-4" />
-              <span>Paramètres</span>
-            </button>
-          </nav>
-
-          {/* Section Inférieure : Boussole 3D & Slogan de marque */}
-          <div className="flex flex-col gap-4 pt-4 border-t border-slate-800/80">
-            {/* Widget Boussole / Contrôle d'angle 3D (identique à l'image) */}
-            <div className="relative mx-auto size-14 rounded-full bg-[#0a0d14] border border-slate-700/80 shadow-inner flex items-center justify-center">
-              <div className="size-2 rounded-full bg-orange-500 shadow-[0_0_8px_rgba(255,87,34,1)]" />
-              {/* Point cardinal Nord */}
-              <span className="absolute top-1 text-[8px] font-black text-orange-400">N</span>
-              <span className="absolute bottom-1 text-[8px] font-semibold text-slate-600">S</span>
-              <span className="absolute left-1.5 text-[8px] font-semibold text-slate-600">O</span>
-              <span className="absolute right-1.5 text-[8px] font-semibold text-slate-600">E</span>
-            </div>
-
-            {/* Slogan King-Bus Studio */}
-            <div>
-              <span className="text-xs font-black italic tracking-wider text-orange-400 block font-serif">
-                KING-BUS
-              </span>
-              <span className="text-[10px] font-bold text-white uppercase tracking-widest block -mt-0.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 font-brand text-[13px] font-black italic leading-none tracking-tight">
+              <KingBusCrown className="h-3 w-auto" />
+              <span>KING-<span className="text-kb-yellow">BUS</span></span>
+              <span className="ml-1 rounded-md bg-kb-yellow px-1.5 py-0.5 font-sans text-[9px] font-extrabold not-italic tracking-wider text-kb-ink">
                 STUDIO
               </span>
-              <p className="text-[9px] text-slate-500 mt-1 leading-snug">
-                Des voyages plus confortables, ensemble.
-              </p>
+            </div>
+            <div className="mt-1 truncate text-sm font-extrabold sm:text-base">{layout.name || 'Mon bus'}</div>
+            <div className="truncate text-[11px] font-semibold text-kb-mute">
+              {layout.seats.length} places · {layout.doors.length} porte{layout.doors.length > 1 ? 's' : ''}
+              {studio.lockedIds.size > 0 && ` · ${studio.lockedIds.size} réservées`}
+              {problems > 0 && <span className="text-red-300"> · à vérifier</span>}
             </div>
           </div>
-        </aside>
 
-        <main className="flex-1 flex flex-col relative min-h-0 rounded-3xl bg-[#0e121a]/60 backdrop-blur-xl border border-slate-800/70 shadow-[0_20px_50px_rgba(0,0,0,0.7)] overflow-hidden">
-          {activeNav === 'models' ? (
-            /* VUE BIBLIOTHÈQUE DE MODÈLES DE BUS */
-            <div className="flex-1 flex flex-col min-h-0 overflow-y-auto p-6 md:p-8 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
-                <div>
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setActiveNav('bus')}
-                      className="size-8 rounded-full bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center transition-colors"
-                      title="Retour au studio"
-                    >
-                      <ArrowLeft className="size-4" />
-                    </button>
-                    <h2 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
-                      <Box className="size-5 text-amber-500" />
-                      Bibliothèque de Modèles de Bus
-                    </h2>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-1 pl-10.5">
-                    Vos configurations sauvegardées et réutilisables en 1 clic lors de la création de vos caravanes.
-                  </p>
-                  <p className="text-[11px] mt-1 pl-10.5 font-semibold">
-                    {templatesSource === 'cloud' ? (
-                      <span className="text-emerald-400">✓ Partagés avec toute l'équipe, sur tous vos appareils</span>
-                    ) : templatesSource === 'local' ? (
-                      <span className="text-amber-400">Enregistrés sur cet appareil seulement</span>
-                    ) : (
-                      <span className="text-slate-500">Chargement des modèles…</span>
-                    )}
-                  </p>
-                </div>
+          <button type="button" onClick={studio.undo} disabled={!studio.canUndo || mode !== 'edit'} aria-label="Annuler" title="Annuler (Ctrl+Z)" className={headerIcon}>
+            <Undo2 className="size-4" />
+          </button>
+          <button type="button" onClick={studio.redo} disabled={!studio.canRedo || mode !== 'edit'} aria-label="Rétablir" title="Rétablir (Ctrl+Y)" className={cn(headerIcon, 'hidden sm:grid')}>
+            <Redo2 className="size-4" />
+          </button>
 
+          {onSave && (
+            <button
+              type="button"
+              onClick={() => setSaveOpen(true)}
+              className="hidden h-10 items-center gap-1.5 rounded-[12px] border border-kb-line bg-kb-ink-2 px-3 text-xs font-extrabold text-white hover:bg-kb-line md:inline-flex"
+            >
+              <Save className="size-4 text-kb-yellow" /> Enregistrer comme modèle
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onSave ? handleApply : () => setSaveOpen(true)}
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[12px] bg-kb-yellow px-3 text-xs font-extrabold text-kb-ink transition-[filter] hover:brightness-105 sm:px-4 sm:text-[13px]"
+          >
+            {onSave ? <Check className="size-4" /> : <Save className="size-4" />}
+            {onSave ? (
+              <>
+                <span className="sm:hidden">Appliquer</span>
+                <span className="hidden sm:inline">Appliquer au voyage</span>
+              </>
+            ) : (
+              <>
+                <span className="sm:hidden">Enregistrer</span>
+                <span className="hidden sm:inline">Enregistrer le modèle</span>
+              </>
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* ---------- Corps ---------- */}
+      <div className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1">
+        <aside className="hidden w-72 shrink-0 overflow-y-auto border-r border-[#E3E5EA] p-5 lg:block">{toolsPanel}</aside>
+
+        <main className="relative flex min-w-0 flex-1 flex-col">
+          {/* Édition / aperçu */}
+          <div className="flex shrink-0 justify-center px-3 pt-3">
+            <div className="inline-flex rounded-2xl bg-white p-1 shadow-[0_1px_3px_rgba(14,15,19,0.08)]">
+              {([
+                ['edit', Pencil, 'Modifier'],
+                ['preview', Eye, 'Aperçu voyageur'],
+              ] as const).map(([id, Icon, label]) => (
                 <button
+                  key={id}
                   type="button"
                   onClick={() => {
-                    setTemplateNameInput(layout.name || 'Mon Modèle VIP');
-                    setIsSaveModalOpen(true);
-                  }}
-                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-black font-black text-xs shadow-lg shadow-amber-500/20 hover:brightness-110 active:scale-95 transition-all"
-                >
-                  <BookmarkPlus className="size-4" />
-                  <span>Enregistrer le plan actuel</span>
-                </button>
-              </div>
-
-              {/* Section 1 : Mes modèles personnalisés */}
-              <div className="space-y-3">
-                <h3 className="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                  <Sparkles className="size-3.5" />
-                  Mes Modèles Enregistrés ({templates.length})
-                </h3>
-
-                {templates.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/30 p-8 text-center space-y-2">
-                    <Box className="size-8 text-slate-600 mx-auto" />
-                    <p className="text-xs font-bold text-slate-300">Aucun modèle personnalisé enregistré pour l'instant</p>
-                    <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
-                      Configurez un bus dans le studio puis cliquez sur "Créer modèle" pour l'enregistrer dans votre bibliothèque.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {templates.map((t) => (
-                      <div
-                        key={t.id}
-                        className="rounded-2xl border border-slate-800 hover:border-amber-500/50 bg-[#111722]/80 p-4 transition-all flex flex-col justify-between gap-4 shadow-lg group"
-                      >
-                        <div>
-                          <div className="flex items-start justify-between gap-2 mb-2">
-                            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-black">
-                              ⭐ Personnalisé
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteTemplate(t)}
-                              className="size-7 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-colors"
-                              title="Supprimer ce modèle"
-                            >
-                              <Trash2 className="size-3.5" />
-                            </button>
-                          </div>
-                          <h4 className="text-sm font-black text-white group-hover:text-amber-400 transition-colors">
-                            {t.name}
-                          </h4>
-                          <div className="mt-2 flex items-center gap-3 text-xs text-slate-400">
-                            <span className="font-bold text-slate-200">💺 {t.capacity} places</span>
-                            <span>•</span>
-                            <span>🚪 {t.layout.doors?.length || 0} portes</span>
-                          </div>
-                          <p className="mt-1 text-[10px] text-slate-500 font-mono">
-                            {t.layout.width} × {t.layout.height}px
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            loadLayout(t.layout);
-                            setActiveNav('bus');
-                            setTemplateToast(`Modèle "${t.name}" chargé dans le studio !`);
-                            setTimeout(() => setTemplateToast(null), 2500);
-                          }}
-                          className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-black text-slate-200 text-xs font-bold transition-all"
-                        >
-                          <FolderOpen className="size-3.5" />
-                          <span>Charger ce modèle</span>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Section 2 : Modèles officiels standards */}
-              <div className="space-y-3 pt-4 border-t border-slate-800/80">
-                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                  <Bus className="size-3.5" />
-                  Modèles Standards King-Bus ({BUS_PRESETS.length})
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {BUS_PRESETS.map((p) => (
-                    <div
-                      key={p.id}
-                      className="rounded-2xl border border-slate-800/80 bg-[#111722]/50 p-4 transition-all flex flex-col justify-between gap-4"
-                    >
-                      <div>
-                        <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[10px] font-bold">
-                          Standard
-                        </span>
-                        <h4 className="text-sm font-bold text-white mt-2">{p.name}</h4>
-                        <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">{p.description}</p>
-                        <div className="mt-2 text-xs font-bold text-slate-300">
-                          💺 {p.seats.length} places configurées
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          loadPreset(p);
-                          setActiveNav('bus');
-                          setTemplateToast(`Modèle "${p.name}" chargé !`);
-                          setTimeout(() => setTemplateToast(null), 2500);
-                        }}
-                        className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-all"
-                      >
-                        <span>Charger comme base</span>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Barre de contrôles visuels 3D Flottante */}
-              <div className="absolute top-4 left-4 z-30 flex flex-wrap items-center gap-1.5 bg-slate-900/85 backdrop-blur-md p-1.5 rounded-2xl border border-slate-700/60 shadow-xl">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('editor');
-                    setSimulatedSelectedSeat(null);
-                  }}
-                  className={cn(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
-                    activeTab === 'editor'
-                      ? 'bg-orange-500 text-slate-950 shadow-md font-extrabold'
-                      : 'text-slate-400 hover:text-white'
-                  )}
-                >
-                  <Edit3 className="size-3.5" />
-                  <span>Studio 2.5D</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('preview');
+                    setMode(id);
                     setSelectedElement(null);
+                    setMobilePanel(null);
                   }}
                   className={cn(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
-                    activeTab === 'preview'
-                      ? 'bg-orange-500 text-slate-950 shadow-md font-extrabold'
-                      : 'text-slate-400 hover:text-white'
+                    'flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-[13px] font-extrabold transition-colors',
+                    mode === id ? 'bg-kb-ink text-kb-yellow' : 'text-[#5B6070] hover:text-[#121317]',
                   )}
                 >
-                  <Eye className="size-3.5" />
-                  <span>Aperçu Passager</span>
+                  <Icon className="size-4" /> {label}
                 </button>
+              ))}
+            </div>
+          </div>
 
-                <div className="w-[1px] h-4 bg-slate-700 mx-1" />
-
-                {/* Bascule Perspective 3D Isométrique */}
-                <button
-                  type="button"
-                  onClick={() => setIsIsometric3D(!isIsometric3D)}
-                  className={cn(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
-                    isIsometric3D
-                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50 shadow-[0_0_10px_rgba(255,160,0,0.25)]'
-                      : 'text-slate-400 hover:text-white'
-                  )}
-                  title="Activer/Désactiver la perspective 3D isométrique"
-                >
-                  <Compass className="size-3.5 text-amber-400" />
-                  <span>{isIsometric3D ? 'Perspective 3D Active' : 'Vue 2D À Plat'}</span>
-                </button>
-
-                {/* Bascule Style Sièges 3D Photo vs Vectoriel */}
-                <button
-                  type="button"
-                  onClick={() => setUse3DSeats(!use3DSeats)}
-                  className={cn(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
-                    use3DSeats
-                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50'
-                      : 'text-slate-400 hover:text-white'
-                  )}
-                  title="Basculer entre sièges capitonnés vectoriels et texture 3D photo"
-                >
-                  <Armchair className="size-3.5 text-amber-400" />
-                  <span>{use3DSeats ? 'Sièges 3D Photo' : 'Sièges Cuir Luxe'}</span>
-                </button>
+          <div ref={canvasBox} className="min-h-0 flex-1 overflow-auto pb-28 lg:pb-8">
+            {mode === 'edit' ? (
+              <div className="flex min-w-max justify-center p-4">
+                <StudioCanvas
+                  layout={layout}
+                  scale={scale}
+                  selectedElement={selectedElement}
+                  onSelect={select}
+                  onMoveSeat={studio.moveSeat}
+                  onMoveDoor={studio.moveDoor}
+                  onMoveDriver={studio.moveDriver}
+                  onDragEnd={studio.endDrag}
+                  onTap={() => setMobilePanel('inspector')}
+                  lockedIds={studio.lockedIds}
+                  warningIds={warningIds}
+                />
               </div>
+            ) : (
+              <PreviewPane layout={layout} lockedIds={studio.lockedIds} scale={scale} />
+            )}
+          </div>
 
-              <div className="flex-1 overflow-auto custom-scrollbar relative">
-                <div className="w-[max-content] min-w-full h-[max-content] min-h-full p-12 pt-24">
-                  <div className="mx-auto w-max relative">
-                    {activeTab === 'editor' ? (
-                      <BusCanvas
-                        layout={layout}
-                        selectedElement={selectedElement}
-                        onSelectElement={setSelectedElement}
-                        onMoveSeat={moveSeat}
-                        onMoveDoor={moveDoor}
-                        onMoveDriver={moveDriver}
-                        isInteractive={true}
-                        isIsometric3D={isIsometric3D}
-                        use3DSeats={use3DSeats}
-                      />
-                    ) : (
-                      /* Mode Simulation Client Réel */
-                      <div className="flex flex-col items-center gap-6 py-6 w-full">
-                        <div className="text-center">
-                          <span className="px-3 py-1 bg-orange-500/20 text-orange-400 text-xs font-bold rounded-full uppercase tracking-wider">
-                            Expérience Passager Réelle
-                          </span>
-                          <h3 className="text-lg font-black text-white mt-1.5">
-                            Choisissez votre place dans {layout.name}
-                          </h3>
-                        </div>
-
-                        <BusCanvas
-                          layout={{
-                            ...layout,
-                            showGrid: false,
-                            seats: layout.seats.map((s) => ({
-                              ...s,
-                              status:
-                                simulatedSelectedSeat?.id === s.id
-                                  ? 'selected'
-                                  : s.status,
-                            })),
-                          }}
-                          selectedElement={
-                            simulatedSelectedSeat
-                              ? { type: 'seat', id: simulatedSelectedSeat.id }
-                              : null
-                          }
-                          onSelectElement={(elem) => {
-                            if (elem && elem.type === 'seat') {
-                              const seat = layout.seats.find((s) => s.id === elem.id);
-                              setSimulatedSelectedSeat(seat || null);
-                            } else {
-                              setSimulatedSelectedSeat(null);
-                            }
-                          }}
-                          onMoveSeat={() => {}}
-                          onMoveDoor={() => {}}
-                          onMoveDriver={() => {}}
-                          isInteractive={false}
-                          isIsometric3D={isIsometric3D}
-                          use3DSeats={use3DSeats}
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Barre Glassmorphism de confirmation passager */}
-          {activeTab === 'preview' && (
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-full max-w-md bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl p-4 flex items-center justify-between shadow-2xl z-40">
-                <div className="flex items-center gap-3">
-                  <div className="size-10 rounded-xl bg-orange-500/20 border border-orange-500/30 flex items-center justify-center">
-                    <Armchair className="size-5 text-orange-400" />
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">
-                      Siège sélectionné
-                    </span>
-                    <strong className="text-sm text-white font-black">
-                      {simulatedSelectedSeat
-                        ? `Siège N° ${simulatedSelectedSeat.number} (${simulatedSelectedSeat.category})`
-                        : 'Aucune place choisie'}
-                    </strong>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={!simulatedSelectedSeat}
-                  className={cn(
-                    'px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer',
-                    simulatedSelectedSeat
-                      ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 shadow-[0_0_15px_rgba(255,87,34,0.4)] hover:brightness-110'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  )}
-                >
-                  Acheter Billet (Test)
-                </button>
-              </div>
-          )}
+          {/* Zoom */}
+          <div className="absolute bottom-24 right-3 flex flex-col gap-1.5 lg:bottom-5 lg:right-5">
+            <button type="button" onClick={() => zoomBy(0.1)} aria-label="Agrandir" className="grid size-10 place-items-center rounded-xl bg-white text-[#121317] shadow-md hover:bg-[#F3F4F6]">
+              <Plus className="size-4" />
+            </button>
+            <button type="button" onClick={() => zoomBy(-0.1)} aria-label="Réduire" className="grid size-10 place-items-center rounded-xl bg-white text-[#121317] shadow-md hover:bg-[#F3F4F6]">
+              <Minus className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom('fit')}
+              aria-label="Ajuster à l'écran"
+              className={cn('grid size-10 place-items-center rounded-xl shadow-md', zoom === 'fit' ? 'bg-kb-ink text-kb-yellow' : 'bg-white text-[#121317] hover:bg-[#F3F4F6]')}
+            >
+              <Maximize2 className="size-4" />
+            </button>
+          </div>
         </main>
 
-        {/* PANNEAU LATÉRAL DROIT : PROPRIÉTÉS DU BUS */}
-        <PropertiesPanel
-          selectedElement={selectedElement}
-          selectedSeat={selectedSeat}
-          selectedDoor={selectedDoor}
-          onUpdateSeat={updateSeat}
-          onDeleteSeat={deleteSeat}
-          onDeleteDoor={deleteDoor}
-          onClose={() => setSelectedElement(null)}
-          busName={layout.name}
-          onUpdateBusName={(name) => setLayout((prev) => ({ ...prev, name }))}
-          busWidth={layout.width}
-          busHeight={layout.height}
-          onUpdateDimensions={updateDimensions}
-          totalSeats={layout.seats.length}
-          totalDoors={layout.doors.length}
-        />
+        <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-[#E3E5EA] p-5 lg:block">
+          {mode === 'edit' ? inspectorPanel : <PreviewHelp />}
+        </aside>
       </div>
+
+      {/* ---------- Téléphone : barre du bas et panneaux ---------- */}
+      {mode === 'edit' && (
+        <nav className="absolute inset-x-0 bottom-0 z-30 border-t border-[#E3E5EA] bg-white px-3 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 lg:hidden">
+          <div className="mx-auto grid max-w-md grid-cols-3 gap-2">
+            {([
+              ['tools', Wrench, 'Outils', () => setMobilePanel(mobilePanel === 'tools' ? null : 'tools')],
+              ['inspector', SlidersHorizontal, selectedElement ? 'Élément' : 'Le bus', () => setMobilePanel(mobilePanel === 'inspector' ? null : 'inspector')],
+              ['library', FolderOpen, 'Modèles', () => setLibraryOpen(true)],
+            ] as const).map(([id, Icon, label, onClick]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={onClick}
+                className={cn(
+                  'flex h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-extrabold',
+                  mobilePanel === id ? 'bg-kb-yellow text-kb-ink' : 'text-[#5B6070]',
+                )}
+              >
+                <Icon className="size-5" />
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
+
+      {mobilePanel && mode === 'edit' && (
+        <div className="absolute inset-x-0 bottom-[76px] top-[42%] z-30 flex flex-col rounded-t-[28px] bg-[#F3F4F6] shadow-[0_-12px_40px_rgba(14,15,19,0.18)] lg:hidden">
+          <div className="flex shrink-0 items-center justify-between px-5 pb-2 pt-4">
+            <span className="text-sm font-extrabold">{mobilePanel === 'tools' ? 'Outils' : selectedElement ? 'Élément choisi' : 'Le bus'}</span>
+            <button type="button" onClick={() => setMobilePanel(null)} aria-label="Fermer" className="grid size-9 place-items-center rounded-xl bg-white">
+              <X className="size-4" />
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">{mobilePanel === 'tools' ? toolsPanel : inspectorPanel}</div>
+        </div>
+      )}
+
+      {/* ---------- Fenêtres ---------- */}
+      {libraryOpen && (
+        <TemplateLibrary
+          templates={templates}
+          source={templatesSource}
+          onClose={() => setLibraryOpen(false)}
+          onLoadTemplate={(t) => {
+            const error = studio.loadLayout(t.layout);
+            report(error, `Modèle « ${t.name} » chargé.`);
+            if (!error) {
+              setLibraryOpen(false);
+              setMobilePanel(null);
+            }
+          }}
+          onLoadPreset={(p) => {
+            const error = studio.loadPreset(p);
+            report(error, `Modèle « ${p.name} » chargé.`);
+            if (!error) {
+              setLibraryOpen(false);
+              setMobilePanel(null);
+            }
+          }}
+          onDelete={async (t) => {
+            if (!window.confirm(`Supprimer le modèle « ${t.name} » ?`)) return;
+            try {
+              await deleteTemplate(t.id);
+              notify(`Modèle « ${t.name} » supprimé.`);
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Le modèle n'a pas pu être supprimé.", 'error');
+            }
+          }}
+        />
+      )}
+
+      {saveOpen && (
+        <SaveTemplateDialog
+          layout={layout}
+          onClose={() => setSaveOpen(false)}
+          onSave={async (name) => {
+            try {
+              const saved = await saveTemplate(name, layout);
+              if (!saved) return false;
+              notify(`Modèle « ${saved.name} » enregistré.`);
+              setSaveOpen(false);
+              return true;
+            } catch (err) {
+              notify(err instanceof Error ? err.message : "Le modèle n'a pas pu être enregistré.", 'error');
+              return false;
+            }
+          }}
+        />
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          className={cn(
+            'pointer-events-none absolute left-1/2 top-20 z-[60] flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-2xl px-4 py-3 text-[13px] font-bold shadow-xl',
+            toast.tone === 'ok' ? 'bg-kb-ink text-white' : 'bg-red-600 text-white',
+          )}
+        >
+          {toast.tone === 'ok' ? <CheckCircle2 className="size-4 shrink-0 text-kb-yellow" /> : <TriangleAlert className="size-4 shrink-0" />}
+          {toast.message}
+        </div>
+      )}
     </div>
   );
 };
+
+// ---------- Aperçu voyageur ----------
+
+function PreviewPane({ layout, lockedIds, scale }: { layout: BusLayout; lockedIds: Set<string>; scale: number }) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const toggle = (seat: BusSeat) =>
+    setPicked((p) => (p.includes(seat.id) ? p.filter((id) => id !== seat.id) : p.length >= 6 ? p : [...p, seat.id]));
+  return (
+    <div className="flex min-w-max flex-col items-center gap-3 p-4">
+      <p className="rounded-full bg-white px-4 py-2 text-xs font-bold text-[#5B6070] shadow-sm">
+        Ce que voient les voyageurs · touchez un siège pour essayer
+      </p>
+      <div style={{ width: layout.width * scale, height: layout.height * scale }} className="relative">
+        <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `scale(${scale})` }}>
+          <PassengerSeatMap
+            layout={layout}
+            selectedSeatIds={picked}
+            occupiedSeatIds={[...lockedIds]}
+            onSeatClick={toggle}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PreviewHelp() {
+  return (
+    <div className="space-y-3">
+      <h2 className="text-lg font-extrabold">Aperçu voyageur</h2>
+      <p className="text-sm font-medium leading-relaxed text-[#5B6070]">
+        C'est le plan affiché aux voyageurs au moment de choisir leur siège. Les sièges déjà réservés apparaissent en gris.
+      </p>
+      <div className="space-y-2 rounded-2xl bg-white p-4 text-[13px] font-bold">
+        <Legend className="border-[1.5px] border-[#C4C8D0] bg-white" label="Libre" />
+        <Legend className="bg-[#D5D8DF]" label="Déjà pris" />
+        <Legend className="bg-kb-ink" label="Choisi par le voyageur" />
+      </div>
+    </div>
+  );
+}
+
+function Legend({ className, label }: { className: string; label: string }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className={cn('size-5 rounded-md', className)} />
+      {label}
+    </div>
+  );
+}
+
+// ---------- Bibliothèque de modèles ----------
+
+function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="absolute inset-0 z-50 flex items-end justify-center bg-kb-ink/60 sm:items-center sm:p-6" onPointerDown={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onPointerDown={(e) => e.stopPropagation()}
+        className={cn(
+          'flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-[#F3F4F6] sm:rounded-[28px]',
+          wide ? 'sm:max-w-3xl' : 'sm:max-w-md',
+        )}
+      >
+        <div className="flex shrink-0 items-center justify-between bg-kb-ink px-5 py-4 text-white">
+          <h2 className="text-base font-extrabold">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Fermer" className="grid size-9 place-items-center rounded-xl bg-kb-ink-2 hover:bg-kb-line">
+            <X className="size-4" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function TemplateLibrary({
+  templates,
+  source,
+  onClose,
+  onLoadTemplate,
+  onLoadPreset,
+  onDelete,
+}: {
+  templates: SavedBusTemplate[];
+  source: 'loading' | 'cloud' | 'local';
+  onClose: () => void;
+  onLoadTemplate: (t: SavedBusTemplate) => void;
+  onLoadPreset: (p: (typeof BUS_PRESETS)[number]) => void;
+  onDelete: (t: SavedBusTemplate) => void;
+}) {
+  const presets = BUS_PRESETS.filter((p) => p.seats.length > 0);
+  return (
+    <Modal title="Modèles de bus" onClose={onClose} wide>
+      <div className="space-y-6">
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-extrabold">Vos modèles ({templates.length})</h3>
+            <span className={cn('text-[11px] font-bold', source === 'cloud' ? 'text-emerald-700' : source === 'local' ? 'text-[#8A6400]' : 'text-[#8A8F9C]')}>
+              {source === 'cloud'
+                ? "✓ Partagés avec toute l'équipe, sur tous vos appareils"
+                : source === 'local'
+                  ? 'Enregistrés sur cet appareil seulement'
+                  : 'Chargement…'}
+            </span>
+          </div>
+          {templates.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-[#C4C8D0] p-6 text-center text-[13px] font-semibold text-[#5B6070]">
+              Aucun modèle enregistré pour l'instant. Dessinez un bus puis « Enregistrer comme modèle ».
+            </p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {templates.map((t) => (
+                <div key={t.id} className="flex items-center gap-3 rounded-2xl bg-white p-3">
+                  <button type="button" onClick={() => onLoadTemplate(t)} className="min-w-0 flex-1 text-left">
+                    <span className="block truncate text-[14px] font-extrabold">{t.name}</span>
+                    <span className="block text-xs font-semibold text-[#5B6070]">
+                      {t.capacity} places · {t.layout.doors?.length ?? 0} porte{(t.layout.doors?.length ?? 0) > 1 ? 's' : ''}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onLoadTemplate(t)}
+                    className="h-9 shrink-0 rounded-xl bg-kb-yellow px-3 text-xs font-extrabold text-kb-ink"
+                  >
+                    Charger
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(t)}
+                    aria-label={`Supprimer ${t.name}`}
+                    className="grid size-9 shrink-0 place-items-center rounded-xl text-[#8A8F9C] hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="space-y-3">
+          <h3 className="text-sm font-extrabold">Modèles KING-BUS</h3>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {presets.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onLoadPreset(p)}
+                className="rounded-2xl border border-transparent bg-white p-3 text-left hover:border-kb-ink"
+              >
+                <span className="block text-[14px] font-extrabold">{p.name}</span>
+                <span className="block text-xs font-semibold text-[#5B6070]">{p.description}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <p className="text-[11px] font-medium text-[#5B6070]">
+          Charger un modèle remplace le plan affiché. Vous pouvez revenir en arrière avec « Annuler ».
+        </p>
+      </div>
+    </Modal>
+  );
+}
+
+function SaveTemplateDialog({
+  layout,
+  onClose,
+  onSave,
+}: {
+  layout: BusLayout;
+  onClose: () => void;
+  onSave: (name: string) => Promise<boolean>;
+}) {
+  const [name, setName] = useState(layout.name || '');
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title="Enregistrer comme modèle" onClose={onClose}>
+      <form
+        className="space-y-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!name.trim() || busy || layout.seats.length === 0) return;
+          setBusy(true);
+          await onSave(name.trim());
+          setBusy(false);
+        }}
+      >
+        <p className="text-[13px] font-medium text-[#5B6070]">
+          Le modèle pourra être réutilisé pour vos prochains voyages.
+        </p>
+        <label className="block space-y-1.5">
+          <span className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-[#5B6070]">Nom du modèle</span>
+          <input
+            autoFocus
+            type="text"
+            maxLength={80}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Ex. Tata VIP 50 places"
+            className="h-11 w-full rounded-xl border border-[#D5D8DF] bg-white px-3 text-sm font-bold outline-none focus:border-kb-ink focus:ring-2 focus:ring-kb-yellow/60"
+          />
+        </label>
+        <div className="flex justify-between rounded-2xl bg-white p-3 text-[13px] font-bold">
+          <span className="text-[#5B6070]">Contenu</span>
+          <span>
+            {layout.seats.length} places · {layout.doors.length} porte{layout.doors.length > 1 ? 's' : ''}
+          </span>
+        </div>
+        {layout.seats.length === 0 && (
+          <p className="text-xs font-semibold text-red-600">Ajoutez au moins un siège avant d'enregistrer.</p>
+        )}
+        <div className="flex gap-2">
+          <button type="button" onClick={onClose} className="h-11 flex-1 rounded-xl border border-[#D5D8DF] bg-white text-[13px] font-extrabold">
+            Annuler
+          </button>
+          <button
+            type="submit"
+            disabled={!name.trim() || busy || layout.seats.length === 0}
+            className="h-11 flex-1 rounded-xl bg-kb-yellow text-[13px] font-extrabold text-kb-ink disabled:opacity-40"
+          >
+            {busy ? 'Enregistrement…' : 'Enregistrer'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

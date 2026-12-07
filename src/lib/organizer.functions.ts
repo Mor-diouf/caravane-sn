@@ -168,6 +168,44 @@ export const duplicateCaravan = createServerFn({ method: "POST" })
     return { id: newCaravan?.id };
   });
 
+/** Sièges réservés d'une caravane : réservation confirmée, ou en attente depuis moins de 4 h (même règle que l'affichage). */
+async function reservedSeatIdsOf(client: any, caravanId: string): Promise<string[]> {
+  const { data, error } = await client
+    .from("bookings")
+    .select("status, created_at, selected_seats")
+    .eq("caravan_id", caravanId)
+    .in("status", ["pending", "confirmed"]);
+  if (error) throw new Error(error.message);
+  const fourHoursAgo = Date.now() - 4 * 60 * 60 * 1000;
+  return [
+    ...new Set(
+      ((data ?? []) as { status: string; created_at: string; selected_seats: string[] | null }[]).flatMap((b) =>
+        b.status === "confirmed" || new Date(b.created_at).getTime() > fourHoursAgo ? (b.selected_seats ?? []) : [],
+      ),
+    ),
+  ];
+}
+
+/** Sièges déjà réservés d'un voyage de l'organisateur, verrouillés dans le Studio. */
+export const organizerCaravanReservedSeats = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) => z.object({ caravanId: z.string().uuid() }).parse(d))
+  .handler(async ({ context, data }) => {
+    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const organizerId = await requireOrganizerId(context.supabase, context.userId);
+    const client = supabaseAdmin || context.supabase;
+    const { data: caravan, error } = await client
+      .from("caravans")
+      .select("id")
+      .eq("id", data.caravanId)
+      .eq("organizer_id", organizerId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!caravan) throw new Error("Caravane introuvable");
+    return { seatIds: await reservedSeatIdsOf(client, data.caravanId) };
+  });
+
 export const organizerSaveCaravan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) =>
@@ -242,20 +280,7 @@ export const organizerSaveCaravan = createServerFn({ method: "POST" })
         const oldLayout = (existing as any).layout;
         const newLayout = reconcileSeatIds(oldLayout, fields.layout as any);
 
-        const { data: activeBookings, error: bookingsError } = await client
-          .from("bookings")
-          .select("status, created_at, selected_seats")
-          .eq("caravan_id", id)
-          .in("status", ["pending", "confirmed"]);
-        if (bookingsError) throw new Error(bookingsError.message);
-
-        // Même règle que l'affichage des sièges : confirmée, ou en attente depuis moins de 4 h
-        const fourHoursAgo = Date.now() - 4 * 60 * 60 * 1000;
-        const reservedIds = (activeBookings ?? []).flatMap((b: any) =>
-          b.status === "confirmed" || new Date(b.created_at).getTime() > fourHoursAgo
-            ? ((b.selected_seats as string[] | null) ?? [])
-            : [],
-        );
+        const reservedIds = await reservedSeatIdsOf(client, id);
 
         const broken = reservedSeatsBroken(oldLayout, newLayout, reservedIds);
         if (broken.length > 0) {

@@ -25,25 +25,7 @@ function NotFoundComponent() {
 
   if (isTestBus) {
     return (
-      <div className="min-h-screen bg-[#0b0d12] flex flex-col text-slate-100">
-        <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 flex items-center justify-between text-xs text-amber-300 sticky top-0 z-50 backdrop-blur-md">
-          <div className="flex items-center gap-2">
-            <span className="size-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>
-              <strong>Studio KING-BUS (Test Indépendant) :</strong> Configurez et glissez vos sièges librement.
-            </span>
-          </div>
-          <Link
-            to="/"
-            className="flex items-center gap-1.5 px-3 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg transition-colors cursor-pointer"
-          >
-            ← Retour à l'accueil
-          </Link>
-        </div>
-        <div className="flex-1">
-          <BusConfigurator />
-        </div>
-      </div>
+      <BusConfigurator onClose={() => window.location.assign("/")} />
     );
   }
 
