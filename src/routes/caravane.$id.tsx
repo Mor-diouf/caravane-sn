@@ -41,7 +41,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { OrganizerLogo } from "@/components/OrganizerLogo";
-import { BusCanvas } from "@/features/bus-configurator";
+import { PassengerSeatMap } from "@/components/PassengerSeatMap";
 
 export const Route = createFileRoute("/caravane/$id")({
   loader: async ({ context, params }) => {
@@ -163,7 +163,7 @@ function ZoomableBusCanvas({ layout, children }: { layout: any, children: React.
   return (
     <div
       ref={containerRef}
-      className="flex-1 w-full min-h-0 relative overflow-y-auto overflow-x-hidden bg-[#07090D] flex flex-col items-center select-none"
+      className="flex-1 w-full min-h-0 relative overflow-y-auto overflow-x-hidden bg-[#F3F4F6] flex flex-col items-center select-none"
       style={{
         WebkitOverflowScrolling: "touch",
         overscrollBehavior: "contain",
@@ -171,16 +171,16 @@ function ZoomableBusCanvas({ layout, children }: { layout: any, children: React.
     >
       {/* Barre d'aide flottante : indication scroll vertical & boutons de zoom */}
       <div className="sticky top-2.5 z-30 mb-2 flex items-center justify-between w-full max-w-lg px-4 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0B0F17]/90 border border-white/10 shadow-lg backdrop-blur-md text-[11px] text-slate-300 font-medium">
-          <span className="text-amber-400 font-bold text-xs">↕</span>
+        <div className="pointer-events-auto flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-border shadow-sm text-[11px] text-muted-foreground font-semibold">
+          <span className="text-foreground font-bold text-xs">↕</span>
           <span>Faites défiler pour voir tous les sièges</span>
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-full bg-[#0B0F17]/90 border border-white/10 shadow-lg backdrop-blur-md">
+        <div className="pointer-events-auto flex items-center gap-1 px-2 py-1 rounded-full bg-white border border-border shadow-sm">
           <button
             type="button"
             onClick={() => setZoomLevel((z) => Math.max(0.7, Number((z - 0.15).toFixed(2))))}
-            className="size-6 rounded-full hover:bg-white/10 text-white font-black flex items-center justify-center text-xs transition-colors"
+            className="size-6 rounded-full hover:bg-[#F3F4F6] text-foreground font-black flex items-center justify-center text-xs transition-colors"
             title="Dézoomer"
             aria-label="Dézoomer"
           >
@@ -189,7 +189,7 @@ function ZoomableBusCanvas({ layout, children }: { layout: any, children: React.
           <button
             type="button"
             onClick={() => setZoomLevel(1)}
-            className="px-1.5 py-0.5 rounded-full text-[10px] font-bold text-amber-400 hover:bg-white/10 transition-colors min-w-[36px] text-center"
+            className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold text-foreground hover:bg-[#F3F4F6] transition-colors min-w-[36px] text-center"
             title="Réinitialiser zoom"
           >
             {Math.round(effectiveScale * 100)}%
@@ -197,7 +197,7 @@ function ZoomableBusCanvas({ layout, children }: { layout: any, children: React.
           <button
             type="button"
             onClick={() => setZoomLevel((z) => Math.min(1.5, Number((z + 0.15).toFixed(2))))}
-            className="size-6 rounded-full hover:bg-white/10 text-white font-black flex items-center justify-center text-xs transition-colors"
+            className="size-6 rounded-full hover:bg-[#F3F4F6] text-foreground font-black flex items-center justify-center text-xs transition-colors"
             title="Zoomer"
             aria-label="Zoomer"
           >
@@ -206,20 +206,17 @@ function ZoomableBusCanvas({ layout, children }: { layout: any, children: React.
         </div>
       </div>
 
-      {/* Légende rapide et discrète */}
-      <div className="flex items-center justify-center gap-4 text-[11px] text-slate-400 mb-3 shrink-0">
-        <div className="flex items-center gap-1.5">
-          <span className="size-3 rounded-[4px] bg-[#121620] border border-slate-600 inline-block" />
-          <span>Libre</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="size-3 rounded-[4px] bg-[#FF5722] border border-[#FFA000] inline-block shadow-xs shadow-orange-500/50" />
-          <span className="text-amber-300 font-bold">Sélectionné</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="size-3 rounded-[4px] bg-[#10B981] border border-[#34D399] opacity-80 inline-block" />
-          <span>Occupé</span>
-        </div>
+      {/* Légende */}
+      <div className="flex items-center justify-center gap-4 text-[11px] font-bold text-muted-foreground mb-3 shrink-0">
+        <span className="flex items-center gap-1.5">
+          <span className="size-3 rounded-[4px] border-[1.5px] border-[#C4C8D0] bg-white" /> Libre
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-3 rounded-[4px] bg-[#D5D8DF]" /> Pris
+        </span>
+        <span className="flex items-center gap-1.5 text-foreground">
+          <span className="size-3 rounded-[4px] bg-kb-ink" /> Votre siège
+        </span>
       </div>
 
       {/* Wrapper du bus calculé au pixel près pour un scroll fluide sans débordement horizontal */}
@@ -681,13 +678,13 @@ function CaravaneDetail() {
           className={cn(
             "p-0 border transition-all duration-300 gap-0",
             step === "seats" && isLayoutAvailable
-              ? "!fixed !inset-0 !left-0 !top-0 !translate-x-0 !translate-y-0 !transform-none !w-screen !h-screen !h-[100dvh] !max-w-none !rounded-none !border-0 !m-0 !p-0 !bg-[#07090D] !flex !flex-col overflow-hidden z-50 [&>button]:text-white [&>button]:hover:text-amber-400 [&>button]:z-50 [&>button]:top-3.5 [&>button]:right-4"
+              ? "!fixed !inset-0 !left-0 !top-0 !translate-x-0 !translate-y-0 !transform-none !w-screen !h-screen !h-[100dvh] !max-w-none !rounded-none !border-0 !m-0 !p-0 !bg-[#F3F4F6] !flex !flex-col overflow-hidden z-50 [&>button]:text-white [&>button]:hover:text-amber-400 [&>button]:z-50 [&>button]:top-3.5 [&>button]:right-4"
               : "sm:max-w-lg w-full max-h-[92vh] bg-card border-border/80 flex flex-col overflow-hidden rounded-3xl [&>button]:text-white [&>button]:z-10"
           )}
         >
           {step === "seats" && isLayoutAvailable ? (
             /* ÉTAPE 1 : SÉLECTION DU SIÈGE (PLEIN ÉCRAN) */
-            <div className="flex-1 flex flex-col min-h-0 h-full w-full overflow-hidden bg-[#07090D]">
+            <div className="flex-1 flex flex-col min-h-0 h-full w-full overflow-hidden bg-[#F3F4F6]">
               {/* Header compact : "zig → dakar" en haut + compteur discret "X/6 sélectionné" */}
               <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-white/10 bg-kb-ink shrink-0 z-20">
                 <div className="flex items-center gap-3">
@@ -714,9 +711,8 @@ function CaravaneDetail() {
 
               {/* Le plan du bus en grand avec scroll vertical fluide et zoom */}
               <ZoomableBusCanvas layout={caravane.layout}>
-                <BusCanvas 
-                  layout={caravane.layout} 
-                  mode="preview"
+                <PassengerSeatMap
+                  layout={caravane.layout}
                   selectedSeatIds={selectedSeats}
                   occupiedSeatIds={caravane.reservedSeats || []}
                   onSeatClick={(seat) => {
