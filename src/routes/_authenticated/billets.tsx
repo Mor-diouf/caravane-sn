@@ -3,7 +3,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  Building2,
   CheckCircle2,
   Download,
   Loader2,
@@ -11,20 +10,13 @@ import {
   Phone,
   Share2,
   Star,
-  Wallet,
-  Calendar,
   Clock,
-  MapPin,
-  User,
-  Bus,
-  ShieldCheck,
 } from "lucide-react";
 import { QrCode } from "@/components/QrCode";
 import { formatPrice, findStopForBoarding } from "@/lib/student-shared";
-import { PaymentMark } from "@/components/PaymentMark";
 import { ticketsQuery, profileQuery } from "@/lib/student-queries";
 import { submitCaravanReview, cancelBooking } from "@/lib/student.functions";
-import { OrganizerLogo } from "@/components/OrganizerLogo";
+import { KingBusCrown } from "@/components/KingBusWordmark";
 import {
   Dialog,
   DialogContent,
@@ -67,6 +59,12 @@ export const Route = createFileRoute("/_authenticated/billets")({
   component: Billets,
 });
 
+const shortDateFmt = new Intl.DateTimeFormat("fr-FR", {
+  day: "numeric",
+  month: "short",
+  timeZone: "Africa/Dakar",
+});
+
 type ReviewModalState = {
   open: boolean;
   caravanId: string;
@@ -91,6 +89,7 @@ function Billets() {
     comment: "",
   });
   const [hoverRating, setHoverRating] = useState<number>(0);
+  const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
 
   const reviewMutation = useMutation({
     mutationFn: (data: any) => submitReviewFn({ data }),
@@ -207,233 +206,228 @@ function Billets() {
     });
   };
 
+  type Booking = NonNullable<typeof bookings>[number];
+
+  /** Numéros des sièges du billet (même logique qu'avant, regroupée ici). */
+  const seatLabel = (b: Booking) => {
+    const c = b.caravan;
+    const layoutSeats = c?.layout?.seats && Array.isArray(c.layout.seats) ? c.layout.seats : null;
+    const toNumber = (seatId: string) => {
+      const seat = layoutSeats?.find((s: any) => s.id === seatId);
+      return seat?.number ? seat.number : seatId;
+    };
+    const selected: string[] = (b as any).selected_seats ?? [];
+    if (b.status === "pending" && selected.length > 0) return selected.map(toNumber).join(", ");
+    const tickets: any[] = (b as any).tickets ?? [];
+    if (tickets.some((t) => t.seat_number)) {
+      return tickets.map((t) => (t.seat_number ? toNumber(t.seat_number) : null)).filter(Boolean).join(", ");
+    }
+    return "—";
+  };
+
+  // Un billet passe dans « Passés » 12 h après le départ, ou une fois scanné.
+  const now = Date.now();
+  const isPast = (b: Booking) =>
+    b.ticket?.status === "used" ||
+    (!!b.caravan && new Date(b.caravan.departureAt).getTime() + 12 * 3600 * 1000 < now);
+  const upcoming = (bookings ?? []).filter((b) => b.caravan && !isPast(b));
+  const past = (bookings ?? []).filter((b) => b.caravan && isPast(b));
+  const shown = tab === "upcoming" ? upcoming : past;
+
   return (
-    <div className="min-h-screen bg-background pb-28">
-      {/* ── Page Header ── */}
-      <header className="bg-gradient-to-r from-[#090d16] via-[#0f172a] to-[#0a0f1d] px-5 pb-12 pt-8 text-white border-b border-white/10">
-        <div className="mx-auto max-w-3xl">
-          <div className="flex items-center gap-2">
-            <span className="rounded-full bg-amber-400/20 border border-amber-400/30 px-2.5 py-0.5 text-[10px] font-black text-amber-300 uppercase tracking-wider">
-              King-Bus 2.0
-            </span>
+    <div className="min-h-screen bg-[#F3F4F6] pb-28">
+      {/* En-tête style flyer */}
+      <header className="bg-kb-ink px-4 pb-4 pt-5 text-white">
+        <div className="mx-auto max-w-3xl space-y-3.5">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight">Mes billets</h1>
+            <p className="mt-0.5 text-xs font-semibold text-kb-mute">
+              Présentez le QR code au contrôleur King-Bus à l'embarquement.
+            </p>
           </div>
-          <h1 className="text-2xl font-black tracking-tight text-white mt-1">Mes billets d'embarquement</h1>
-          <p className="mt-1 text-xs text-white/70">
-            Présentez le QR code au contrôleur King-Bus à l'embarquement à la gare de départ.
-          </p>
+          <div role="tablist" className="grid grid-cols-2 gap-1.5 rounded-[14px] bg-kb-ink-2 p-1">
+            {(
+              [
+                { id: "upcoming", label: `À venir (${upcoming.length})` },
+                { id: "past", label: `Passés (${past.length})` },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  "h-[38px] rounded-[10px] text-[13px] font-extrabold transition-colors",
+                  tab === t.id ? "bg-kb-yellow text-kb-ink" : "text-kb-mute hover:text-white",
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto -mt-6 max-w-3xl space-y-6 px-4">
+      <main className="mx-auto mt-4 max-w-3xl space-y-6 px-4">
         {isLoading ? (
-          <div className="grid place-items-center rounded-3xl border border-border/70 bg-card p-12 shadow-ambient">
-            <Loader2 className="size-6 animate-spin text-primary" />
+          <div className="grid place-items-center rounded-[22px] bg-card p-12">
+            <Loader2 className="size-6 animate-spin text-kb-ink" />
           </div>
         ) : isError ? (
-          <p className="rounded-3xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
+          <p className="rounded-[22px] border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
             Vos billets n'ont pas pu être chargés.
           </p>
-        ) : !bookings || bookings.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-border bg-card p-10 text-center shadow-ambient">
-            <p className="text-sm font-bold text-foreground">Vous n'avez pas encore de billet King-Bus.</p>
-            <p className="text-xs text-muted-foreground mt-1">Réservez votre trajet Dakar ⇄ Ziguinchor dès maintenant.</p>
-            <Link
-              to="/"
-              className="mt-4 inline-block rounded-2xl bg-gradient-to-r from-amber-400 via-primary to-orange-500 px-6 py-3 text-xs font-black text-black shadow-md hover:brightness-110"
-            >
-              Découvrir les départs King-Bus
-            </Link>
+        ) : shown.length === 0 ? (
+          <div className="rounded-[22px] border border-dashed border-border bg-card p-8 text-center">
+            <p className="text-sm font-extrabold text-foreground">
+              {tab === "upcoming" ? "Aucun billet à venir." : "Aucun voyage passé pour l'instant."}
+            </p>
+            {tab === "upcoming" && (
+              <>
+                <p className="mt-1 text-xs text-muted-foreground">Réservez votre trajet Dakar ⇄ Ziguinchor.</p>
+                <Link
+                  to="/"
+                  className="mt-4 inline-flex items-center rounded-[14px] bg-kb-yellow px-5 py-3 text-xs font-extrabold text-kb-ink hover:brightness-105"
+                >
+                  Voir les départs King-Bus
+                </Link>
+              </>
+            )}
           </div>
         ) : (
-          bookings.map((b) => {
+          shown.map((b) => {
             const c = b.caravan;
             if (!c) return null;
             const used = b.ticket?.status === "used";
+            const pending = b.status === "pending";
             const existingReview = (b as any).review;
             const pickupStop = (b as any).pickup_stop;
             const matchedStop = findStopForBoarding(c.stops, pickupStop);
 
             return (
               <div key={b.id} className="mx-auto max-w-[380px]">
-                {/* ── PRINTABLE TICKET CARD (COMPACT & PRO) ── */}
+                {/* ── Billet (exporté en image HD) ── */}
                 <article
                   id={`ticket-card-${b.id}`}
-                  className="relative overflow-hidden rounded-[2rem] border-2 border-border/60 bg-card shadow-2xl mx-auto max-w-sm"
+                  aria-label={`Billet ${c.from} vers ${c.to}`}
+                  className="overflow-hidden rounded-[22px] shadow-[0_10px_28px_rgba(14,15,19,0.12)]"
                 >
-                  {/* ── Header: Organizer & Ref ── */}
-                  <div className="bg-slate-900 text-white p-5 pb-7 flex items-start justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <OrganizerLogo
-                        url={c.organizerLogoUrl}
-                        name={c.organizer}
-                        className="size-10 rounded-xl p-1 bg-white/10 border border-white/15 shrink-0"
-                        iconClassName="size-5 text-white"
-                      />
-                      <div>
-                        <h3 className="font-black text-xs uppercase tracking-wider leading-none">{c.organizer}</h3>
-                        <span className="text-[9px] text-emerald-400 font-bold uppercase tracking-widest flex items-center gap-1 mt-1.5">
-                          <span
-                            className={cn(
-                              "size-1.5 rounded-full",
-                              used ? "bg-slate-500" : b.status === "pending" ? "bg-orange-500 animate-pulse" : "bg-emerald-400 animate-pulse"
-                            )}
-                          />
-                          {used ? "SCANNÉ" : b.status === "pending" ? "EN ATTENTE" : "BILLET VALIDE"}
+                  <div className="flex flex-col gap-3.5 bg-kb-ink px-[18px] pb-[18px] pt-4 text-white">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5">
+                        <KingBusCrown className="h-3.5 w-[22px]" />
+                        <span className="font-brand text-base font-black italic">
+                          KING-<span className="text-kb-yellow">BUS</span>
                         </span>
+                      </span>
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold",
+                          used && "bg-kb-line text-kb-mute",
+                          !used && pending && "bg-orange-100 text-orange-800",
+                          !used && !pending && "bg-emerald-100 text-emerald-800",
+                        )}
+                      >
+                        {!used && !pending && <CheckCircle2 className="size-3" />}
+                        {used ? "Scanné" : pending ? "En attente de paiement" : "Confirmé"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-[22px] font-extrabold leading-tight">
+                          {matchedStop ? matchedStop.city : c.from}
+                        </p>
+                        <p className="truncate text-xs font-semibold text-kb-mute">
+                          {matchedStop ? matchedStop.pickup : c.pickup}
+                        </p>
+                      </div>
+                      <svg width="56" height="20" viewBox="0 0 56 20" fill="none" aria-hidden className="shrink-0">
+                        <path d="M2 10h46" stroke="currentColor" strokeWidth="2.4" strokeDasharray="4 4" className="text-kb-yellow" />
+                        <path d="m44 4 8 6-8 6" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="text-kb-yellow" />
+                      </svg>
+                      <div className="min-w-0 text-right">
+                        <p className="truncate text-[22px] font-extrabold leading-tight">{c.to}</p>
+                        <p className="truncate text-xs font-semibold text-kb-mute">Arrivée</p>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <span className="block text-[8px] font-extrabold uppercase tracking-widest text-slate-400 mb-0.5">
-                        RÉFÉRENCE
-                      </span>
-                      <span className={cn(
-                        "font-mono text-sm font-black tracking-wider px-2 py-0.5 rounded-lg border",
-                        b.status === "pending"
-                          ? "text-orange-400 bg-orange-400/10 border-orange-400/20"
-                          : "text-amber-400 bg-amber-400/10 border-amber-400/20"
-                      )}>
-                        {b.reference}
-                      </span>
+
+                    <div className="grid grid-cols-4 gap-2">
+                      {[
+                        { k: "DATE", v: shortDateFmt.format(new Date(c.departureAt)), yellow: false },
+                        { k: "DÉPART", v: matchedStop?.time_offset || c.time, yellow: true },
+                        { k: "SIÈGE", v: seatLabel(b), yellow: false },
+                        { k: "PLACES", v: String(b.seats), yellow: false },
+                      ].map((cell) => (
+                        <div key={cell.k} className="min-w-0 rounded-[12px] bg-kb-ink-2 px-2.5 py-2">
+                          <p className="text-[10px] font-bold tracking-[0.04em] text-kb-mute">{cell.k}</p>
+                          <p className={cn("mt-0.5 truncate text-[13px] font-extrabold", cell.yellow ? "text-kb-yellow" : "text-white")}>
+                            {cell.v}
+                          </p>
+                        </div>
+                      ))}
                     </div>
                   </div>
 
-                  {/* ── Main Body (overlapping header) ── */}
-                  <div className="bg-card mx-2.5 -mt-4 rounded-2xl p-4 shadow-sm border border-border/80">
-                    <div className="flex justify-between items-center mb-3">
-                      <div className="flex-1">
-                        <p className="text-[9px] uppercase tracking-widest text-muted-foreground font-extrabold truncate">
-                          {matchedStop ? "Point d'embarquement" : "Départ"}
-                        </p>
-                        <h2 className="text-xl sm:text-2xl font-black text-foreground truncate mt-0.5">
-                          {matchedStop ? matchedStop.city : c.from}
-                        </h2>
-                      </div>
-                      <div className="mx-2 flex shrink-0">
-                        <span className="grid size-6 place-items-center rounded-full bg-primary/10 text-primary">
-                          <Bus className="size-3.5" />
-                        </span>
-                      </div>
-                      <div className="flex-1 text-right">
-                        <p className="text-[9px] uppercase tracking-widest text-muted-foreground font-extrabold truncate">
-                          Terminus
-                        </p>
-                        <h2 className="text-xl sm:text-2xl font-black text-foreground truncate mt-0.5">
-                          {c.to}
-                        </h2>
-                      </div>
-                    </div>
+                  {/* Perforation */}
+                  <div aria-hidden className="relative h-[18px] bg-white">
+                    <span className="absolute -left-[11px] -top-0.5 size-[22px] rounded-full bg-[#F3F4F6]" />
+                    <span className="absolute -right-[11px] -top-0.5 size-[22px] rounded-full bg-[#F3F4F6]" />
+                    <span className="absolute inset-x-[18px] top-2 border-t-2 border-dashed border-[#D5D8DF]" />
+                  </div>
 
-                    <div className="grid grid-cols-2 gap-2 bg-muted/40 rounded-xl p-3 border border-border/50">
-                      <div className="space-y-0.5">
-                        <p className="text-[9px] uppercase tracking-widest text-muted-foreground font-extrabold">Date & Heure</p>
-                        <p className="text-[11px] font-black text-foreground">
-                          {c.date} • {matchedStop?.time_offset || c.time}
-                        </p>
-                      </div>
-                      <div className="space-y-0.5">
-                        <p className="text-[9px] uppercase tracking-widest text-muted-foreground font-extrabold">Passager</p>
-                        <p className="text-[11px] font-black text-foreground truncate">
-                          {b.passenger_name || profile?.full_name || "Voyageur"}
-                        </p>
-                      </div>
-                      <div className="space-y-0.5">
-                        <p className="text-[9px] uppercase tracking-widest text-muted-foreground font-extrabold">Siège(s)</p>
-                        <p className="text-[11px] font-black text-primary">
-                          {b.status === "pending" && (b as any).selected_seats && (b as any).selected_seats.length > 0
-                            ? (b as any).selected_seats.map((seatId: string) => {
-                                if (c?.layout?.seats && Array.isArray(c.layout.seats)) {
-                                  const seat = c.layout.seats.find((s: any) => s.id === seatId);
-                                  if (seat && seat.number) return seat.number;
-                                }
-                                return seatId;
-                              }).join(", ")
-                            : (b as any).tickets && (b as any).tickets.some((t: any) => t.seat_number) 
-                            ? `${(b as any).tickets.map((t: any) => {
-                                const seatId = t.seat_number;
-                                if (!seatId) return null;
-                                if (c?.layout?.seats && Array.isArray(c.layout.seats)) {
-                                  const seat = c.layout.seats.find((s: any) => s.id === seatId);
-                                  if (seat && seat.number) return seat.number;
-                                }
-                                return seatId;
-                              }).filter(Boolean).join(", ")}`
-                            : `${b.seats} place${b.seats > 1 ? "s" : ""}`
-                          }
-                        </p>
-                      </div>
-                      <div className="space-y-0.5">
-                        <p className="text-[9px] uppercase tracking-widest text-muted-foreground font-extrabold">Paiement</p>
-                        <p className="text-[11px] font-black flex items-center gap-1.5 text-foreground">
-                          {b.status === "pending" ? (
-                            <span className="text-orange-500">Non payé</span>
-                          ) : (
-                            <>
-                              <PaymentMark method={b.payment?.method} className="h-2.5" />
-                              <span className="text-emerald-600 dark:text-emerald-400">Validé</span>
-                            </>
-                          )}
-                        </p>
-                      </div>
-                    </div>
+                  <div className="flex flex-col items-center gap-2 bg-white px-[18px] pb-[18px] pt-1.5 text-[#121317]">
+                    <p className="text-[13px] font-bold text-[#5B6070]">
+                      Passager : <span className="font-extrabold text-[#121317]">{b.passenger_name || profile?.full_name || "Voyageur"}</span>
+                    </p>
 
                     {matchedStop && (
-                      <p className="mt-2 text-[10px] text-amber-700 dark:text-amber-400 font-semibold bg-amber-500/10 px-2.5 py-1.5 rounded-lg border border-amber-500/20 leading-tight">
-                        <Clock className="inline-block size-3 mr-1 -mt-0.5" />
+                      <p className="w-full rounded-[10px] bg-amber-50 px-2.5 py-1.5 text-center text-[11px] font-semibold leading-tight text-amber-900">
+                        <Clock className="-mt-0.5 mr-1 inline-block size-3" />
                         Rendez-vous à <strong>{matchedStop.pickup}</strong> au moins 15 min avant {matchedStop.time_offset}.
                       </p>
                     )}
-                  </div>
 
-                  {/* ── Scalloped Cutout & Ticket Tear Perforation ── */}
-                  <div className="relative flex items-center justify-between mt-3 mb-1">
-                    <div className="size-6 -ml-3 rounded-full bg-background border-r-2 border-border/60 shadow-inner" />
-                    <div className="flex-1 border-t-[3px] border-dashed border-border/50 mx-2" />
-                    <div className="size-6 -mr-3 rounded-full bg-background border-l-2 border-border/60 shadow-inner" />
-                  </div>
-
-                  {/* ── GIANT QR Code Section ── */}
-                  {b.status === "pending" ? (
-                    <div className="pb-6 pt-2 px-5 flex flex-col items-center bg-card">
-                      <div className="p-4 bg-orange-500/10 rounded-2xl border border-orange-500/20 text-center w-full mt-2">
-                        <p className="text-orange-600 dark:text-orange-400 font-bold text-sm">
-                          Paiement en attente
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Vos places sont réservées pour 4 heures.
-                        </p>
-                        <p className="text-[10px] text-orange-600/80 dark:text-orange-400/80 mt-2 font-medium leading-tight px-2">
-                          Si vous avez déjà payé, l'organisateur validera votre paiement dans quelques minutes.<br/>
-                          Sinon, veuillez procéder au paiement.
+                    {pending ? (
+                      <div className="mt-1 w-full rounded-[14px] bg-orange-50 p-4 text-center">
+                        <p className="text-sm font-extrabold text-orange-800">Paiement en attente</p>
+                        <p className="mt-1 text-xs text-[#5B6070]">Vos places sont réservées pour 4 heures.</p>
+                        <p className="mt-2 px-2 text-[11px] font-medium leading-tight text-orange-800/80">
+                          Si vous avez déjà payé, King-Bus validera votre paiement dans quelques minutes.
+                          Sinon, procédez au paiement.
                         </p>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="pb-6 pt-2 px-5 flex flex-col items-center bg-card">
-                      <div className="p-2.5 bg-white rounded-3xl shadow-sm border-2 border-slate-100">
-                        <QrCode value={b.ticket?.qr_code ?? b.reference} size={220} />
-                      </div>
-                      <p className="mt-3.5 text-center text-[10px] font-extrabold text-muted-foreground leading-snug">
-                        Ce QR Code sera scanné par le contrôleur lors de la montée.
-                        {(c.organizerSupportPhone || c.organizerPhone) && (
-                          <span className="block mt-1 font-bold text-primary">
-                            <Phone className="inline-block size-3 -mt-0.5 mr-1" />
-                            Assistance : {c.organizerSupportPhone ?? c.organizerPhone}
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                  )}
+                    ) : (
+                      <>
+                        <div className={cn("rounded-[16px] border-2 border-[#EEF0F3] bg-white p-2", used && "opacity-40")}>
+                          <QrCode value={b.ticket?.qr_code ?? b.reference} size={200} />
+                        </div>
+                        <p className="font-mono text-xs font-bold tracking-wider text-[#5B6070]">{b.reference}</p>
+                        <p className="text-center text-[11px] font-semibold leading-snug text-[#5B6070]">
+                          {used ? "Ce billet a déjà été scanné à l'embarquement." : "Montrez ce QR code au contrôleur à la montée."}
+                          {(c.organizerSupportPhone || c.organizerPhone) && (
+                            <span className="mt-1 block font-bold text-[#121317]">
+                              <Phone className="-mt-0.5 mr-1 inline-block size-3" />
+                              Assistance : {c.organizerSupportPhone ?? c.organizerPhone}
+                            </span>
+                          )}
+                        </p>
+                      </>
+                    )}
+                  </div>
                 </article>
 
-                {/* ── Action Buttons & Reviews ── */}
-                <div className="mt-3.5 flex flex-col gap-2.5">
-                  {b.status === "pending" ? (
+                {/* ── Actions ── */}
+                <div className="mt-3 flex flex-col gap-2">
+                  {pending ? (
                     <>
                       <a
                         href={matchedStop?.payment_link || c.payment_link || "#"}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-orange-400 to-orange-500 py-3.5 px-4 text-xs font-black text-white shadow-lg hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer"
+                        className="flex h-[50px] w-full items-center justify-center rounded-[14px] bg-kb-yellow text-sm font-extrabold text-kb-ink transition-[filter] hover:brightness-105"
                       >
                         Payer maintenant ({formatPrice(b.amount)} FCFA)
                       </a>
@@ -441,52 +435,22 @@ function Billets() {
                         type="button"
                         onClick={() => cancelMutation.mutate(b.id)}
                         disabled={cancelMutation.isPending}
-                        className="flex w-full items-center justify-center gap-2.5 rounded-2xl border-2 border-border/60 bg-transparent py-3 px-4 text-xs font-bold text-muted-foreground hover:bg-muted hover:text-foreground active:scale-[0.98] transition-all cursor-pointer"
+                        className="flex h-11 w-full items-center justify-center rounded-[14px] border border-border bg-card text-xs font-bold text-muted-foreground transition-colors hover:text-foreground"
                       >
                         {cancelMutation.isPending ? "Annulation..." : "Annuler la réservation"}
                       </button>
                     </>
                   ) : (
                     <>
-                      {/* Télécharger Button */}
                       <button
                         type="button"
                         onClick={() => downloadTicket(b.id, b.reference)}
-                        className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 py-3.5 px-4 text-xs font-black text-slate-950 shadow-lg shadow-amber-500/25 hover:brightness-110 active:scale-[0.98] transition-all cursor-pointer"
+                        className="flex h-[50px] w-full items-center justify-center gap-2 rounded-[14px] bg-kb-yellow text-sm font-extrabold text-kb-ink transition-[filter] hover:brightness-105"
                       >
-                        <Download className="size-4 stroke-[2.5]" />
-                        <span>Télécharger le billet (Image HD)</span>
+                        <Download className="size-4" strokeWidth={2.6} />
+                        Télécharger le billet
                       </button>
-
-                      {/* Laisser un avis Button */}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openReviewDialog(
-                            c.id,
-                            c.organizer,
-                            `${c.from} → ${c.to}`,
-                            existingReview?.rating,
-                            existingReview?.comment
-                          )
-                        }
-                        className={cn(
-                          "flex w-full items-center justify-center gap-2 rounded-2xl border-2 py-3 text-xs font-extrabold transition-all cursor-pointer shadow-sm",
-                          existingReview
-                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20"
-                            : "border-amber-400/40 bg-amber-400/10 text-foreground hover:bg-amber-400/20"
-                        )}
-                      >
-                        <Star className="size-4 fill-amber-400 text-amber-400" />
-                        <span>
-                          {existingReview
-                            ? `Mon avis (${existingReview.rating}/5) — Modifier`
-                            : "Laisser un avis sur ce voyage"}
-                        </span>
-                      </button>
-
-                      {/* Secondary buttons: WhatsApp & Wallet */}
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
                           onClick={() => {
@@ -495,20 +459,19 @@ function Billets() {
                               : `Mon billet King-Bus 2.0 ${b.reference} : ${c.from} → ${c.to}, ${c.date} à ${c.time} (${c.pickup}).`;
                             shareTicket(b.id, b.reference, shareMsg);
                           }}
-                          className="flex items-center justify-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 py-3 text-xs font-bold text-emerald-700 dark:text-emerald-400 transition-colors hover:bg-emerald-500/20 active:scale-[0.98] cursor-pointer"
+                          className="flex h-11 items-center justify-center gap-2 rounded-[14px] border border-border bg-card text-xs font-extrabold text-foreground transition-colors hover:border-kb-ink"
                         >
-                          <Share2 className="size-4 text-emerald-500" /> Partager WhatsApp
+                          <Share2 className="size-4 text-emerald-600" /> Partager
                         </button>
                         <button
                           type="button"
                           onClick={() =>
-                            toast.info(
-                              "Votre billet est sauvegardé dans votre espace. Le format Apple/Google Wallet sera activé très bientôt."
-                            )
+                            openReviewDialog(c.id, c.organizer, `${c.from} → ${c.to}`, existingReview?.rating, existingReview?.comment)
                           }
-                          className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-card py-3 text-xs font-bold text-foreground transition-colors hover:bg-accent active:scale-[0.98] cursor-pointer shadow-xs"
+                          className="flex h-11 items-center justify-center gap-2 rounded-[14px] border border-border bg-card text-xs font-extrabold text-foreground transition-colors hover:border-kb-ink"
                         >
-                          <Wallet className="size-4 text-primary" /> Sauvegarder
+                          <Star className="size-4 fill-kb-yellow text-kb-yellow" />
+                          {existingReview ? `Mon avis ${existingReview.rating}/5` : "Donner mon avis"}
                         </button>
                       </div>
                     </>
@@ -603,7 +566,7 @@ function Billets() {
             <button
               type="submit"
               disabled={reviewMutation.isPending}
-              className="w-full rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 py-3.5 text-xs font-black text-slate-950 shadow-lg shadow-amber-500/20 transition-all hover:brightness-110 active:scale-95 disabled:opacity-50 cursor-pointer"
+              className="w-full rounded-[14px] bg-kb-yellow py-3.5 text-sm font-extrabold text-kb-ink transition-[filter] hover:brightness-105 disabled:opacity-50 cursor-pointer"
             >
               {reviewMutation.isPending ? "Publication en cours..." : "Publier mon avis vérifié"}
             </button>
