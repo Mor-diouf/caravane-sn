@@ -1,316 +1,394 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import type { ComponentType, ReactNode } from "react";
 import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { Bus, CreditCard, Plus, QrCode, Star, Ticket, Wallet } from "lucide-react";
-import {
-  InsightBanner,
-  KpiCard,
-  Panel,
-  PageHeader,
-  ProgressBar,
-  Avatar,
-} from "@/components/organizer/ui";
-import { orgBookingsQuery, orgOverviewQuery } from "@/lib/dash-queries";
-import { dateTimeFr, initialsOf, methodLabels } from "@/lib/dash-shared";
+  AlertTriangle,
+  ArrowRight,
+  Bus,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Users,
+  Wallet,
+} from "lucide-react";
+import { EmptyState, Panel } from "@/components/organizer/ui";
 import { PaymentMark } from "@/components/PaymentMark";
+import { accessQuery, orgTodayQuery } from "@/lib/dash-queries";
+import type { TodayDeparture, TodayPending } from "@/lib/organizer-today.functions";
+import { can } from "@/lib/staff-roles";
 import { fcfa } from "@/lib/organizer";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/organizer/dashboard")({
-  head: () => ({
-    meta: [
-      { title: "Tableau de Bord — KING-BUS 2.0" },
-      {
-        name: "description",
-        content:
-          "Pilotez vos départs de bus Dakar ⇄ Ziguinchor : réservations, recettes, taux de remplissage et passagers en direct.",
-      },
-      { property: "og:title", content: "Tableau de Bord — KING-BUS 2.0" },
-      {
-        property: "og:description",
-        content: "Centre d'exploitation et de gestion de la flotte King-Bus 2.0.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
-  component: DashboardPage,
+  head: () => ({ meta: [{ title: "Aujourd'hui — Espace King-Bus" }] }),
+  component: TodayPage,
 });
 
-const paymentTone: Record<string, string> = {
-  paid: "bg-success/10 text-success",
-  pending: "bg-warning/12 text-warning",
-  failed: "bg-danger/10 text-danger",
+const HOLD_MS = 4 * 3600_000;
+
+const time = (iso: string) =>
+  new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Dakar" });
+const dayLabel = (iso: string) =>
+  new Date(iso).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Dakar" });
+const ago = (iso: string) => {
+  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+  if (min < 60) return `il y a ${min} min`;
+  const h = Math.floor(min / 60);
+  return h < 24 ? `il y a ${h} h` : `il y a ${Math.floor(h / 24)} j`;
 };
+const pct = (part: number, total: number) => (total ? Math.round((part / total) * 100) : 0);
 
-function DashboardPage() {
-  const { data: overview, isLoading } = useQuery(orgOverviewQuery());
-  const { data: bookings } = useQuery(orgBookingsQuery());
+function Bar({ value, tone = "yellow" }: { value: number; tone?: "yellow" | "green" }) {
+  return (
+    <span className="block h-2 w-full overflow-hidden rounded-full bg-[#EEF0F3]">
+      <span
+        className={cn("block h-full rounded-full transition-[width] duration-700", tone === "yellow" ? "bg-kb-yellow" : "bg-[#16A34A]")}
+        style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
+      />
+    </span>
+  );
+}
 
-  const caravans = overview?.caravans ?? [];
-  const nextCaravan =
-    caravans.find((c) => c.status === "published" && new Date(c.departureAt) > new Date()) ??
-    caravans[0];
+function Stat({ icon: Icon, label, value, hint }: { icon: ComponentType<{ className?: string }>; label: string; value: ReactNode; hint?: string }) {
+  return (
+    <div className="min-w-0 rounded-[18px] bg-white/[0.06] p-4">
+      <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-white/50">
+        <Icon className="size-3.5 text-kb-yellow" />
+        {label}
+      </p>
+      <p className="mt-2 truncate text-2xl font-black text-white">{value}</p>
+      {hint && <p className="mt-0.5 truncate text-xs font-semibold text-white/50">{hint}</p>}
+    </div>
+  );
+}
 
-  const booked = nextCaravan ? nextCaravan.booked : 0;
-  const capacity = nextCaravan?.capacity ?? 0;
-  const available = Math.max(0, capacity - booked);
-  const occupancy = capacity ? Math.round((booked / capacity) * 100) : 0;
+function DepartureCard({ d, canScan, seesMoney }: { d: TodayDeparture; canScan: boolean; seesMoney: boolean }) {
+  const fill = pct(d.booked, d.capacity);
+  const gone = new Date(d.departureAt).getTime() < Date.now();
+  return (
+    <article className="rounded-[20px] bg-white p-5 shadow-[0_1px_3px_rgba(14,15,19,0.06)]">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-brand text-3xl font-black italic leading-none text-[#121317]">{time(d.departureAt)}</p>
+          <p className="mt-2 truncate text-sm font-extrabold text-[#121317]">
+            {d.from} <span className="text-kb-yellow">→</span> {d.to}
+          </p>
+        </div>
+        <span
+          className={cn(
+            "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold",
+            gone ? "bg-[#EEF0F3] text-[#5B6070]" : fill >= 100 ? "bg-kb-ink text-kb-yellow" : "bg-kb-yellow text-kb-ink",
+          )}
+        >
+          {gone ? "Parti" : fill >= 100 ? "Complet" : `${d.capacity - d.booked} places libres`}
+        </span>
+      </div>
 
-  const recentBookings = (bookings ?? []).slice(0, 6);
+      <div className="mt-5 space-y-4">
+        <div>
+          <div className="mb-1.5 flex items-baseline justify-between text-xs font-bold text-[#5B6070]">
+            <span>Remplissage</span>
+            <span className="text-[#121317]">
+              {d.booked}/{d.capacity} · {fill}%
+            </span>
+          </div>
+          <Bar value={fill} />
+          <p className="mt-1.5 text-[11px] font-semibold text-[#5B6070]">
+            {d.confirmedSeats} payée{d.confirmedSeats > 1 ? "s" : ""}
+            {d.pendingSeats > 0 && ` · ${d.pendingSeats} en attente de paiement`}
+          </p>
+        </div>
+        <div>
+          <div className="mb-1.5 flex items-baseline justify-between text-xs font-bold text-[#5B6070]">
+            <span>Embarquement</span>
+            <span className="text-[#121317]">
+              {d.boarded}/{d.tickets} à bord
+            </span>
+          </div>
+          <Bar value={pct(d.boarded, d.tickets)} tone="green" />
+        </div>
+      </div>
+
+      <div className="mt-5 flex items-center gap-2">
+        {canScan && (
+          <Link
+            to="/organizer/scanner"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] bg-kb-ink text-xs font-extrabold text-white"
+          >
+            <QrCode className="size-4 text-kb-yellow" /> Scanner
+          </Link>
+        )}
+        <Link
+          to="/organizer/passengers"
+          className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#F3F4F6] text-xs font-extrabold text-[#121317]"
+        >
+          <Users className="size-4" /> Voyageurs
+        </Link>
+        {seesMoney && (
+          <span className="hidden shrink-0 text-right text-xs font-extrabold text-[#121317] sm:block">{fcfa(d.revenue)}</span>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function PendingRow({ p }: { p: TodayPending }) {
+  const late = Date.now() - new Date(p.createdAt).getTime() > HOLD_MS;
+  const method = p.method === "wave" || p.method === "orange" || p.method === "free" ? p.method : null;
+  return (
+    <li className="flex items-center gap-3 py-3">
+      {method ? (
+        <PaymentMark method={method} className="shrink-0" />
+      ) : (
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#F3F4F6]">
+          <Wallet className="size-4 text-[#5B6070]" />
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-extrabold text-[#121317]">
+          {p.passenger} <span className="font-semibold text-[#5B6070]">· {p.seats} place{p.seats > 1 ? "s" : ""}</span>
+        </p>
+        <p className="truncate text-xs text-[#5B6070]">
+          {p.route} · {dayLabel(p.departureAt)} {time(p.departureAt)}
+          {p.externalRef && ` · réf. ${p.externalRef}`}
+        </p>
+      </div>
+      <div className="shrink-0 text-right">
+        <p className="text-sm font-black text-[#121317]">{fcfa(p.amount)}</p>
+        <p className={cn("text-[11px] font-bold", late ? "text-danger" : "text-[#5B6070]")}>
+          {late ? "Délai dépassé" : ago(p.createdAt)}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+function TodayPage() {
+  const { data: access } = useQuery(accessQuery());
+  const { data, isLoading, isFetching, refetch, error } = useQuery(orgTodayQuery());
+  const role = access?.staffRole ?? null;
+  const canScan = can(role, "scan");
+  const canBook = can(role, "bookings");
+  const canPlan = can(role, "departures");
+
+  const today = data?.today ?? [];
+  const expected = today.reduce((a, d) => a + d.confirmedSeats, 0);
+  const tickets = today.reduce((a, d) => a + d.tickets, 0);
+  const boarded = today.reduce((a, d) => a + d.boarded, 0);
+  const firstName = access?.fullName?.split(" ")[0];
+  const dateLabel = new Date().toLocaleDateString("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "Africa/Dakar",
+  });
 
   return (
-    <>
-      <PageHeader
-        title={`Bonjour, ${overview?.organizer.name?.split(" ")[0] ?? "Direction"} 👋`}
-        subtitle="Centre d'exploitation et suivi de la flotte King-Bus en temps réel."
-        actions={
-          <>
-            <Link
-              to="/organizer/bookings"
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-muted"
+    <div className="space-y-6">
+      <section className="overflow-hidden rounded-[24px] bg-kb-ink p-5 text-white sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-kb-yellow first-letter:uppercase">{dateLabel}</p>
+            <h1 className="mt-1 font-brand text-3xl font-black italic tracking-tight sm:text-4xl">
+              {firstName ? `Bonjour ${firstName}` : "Aujourd'hui"}
+            </h1>
+            <p className="mt-1 text-sm text-white/60">Les départs du jour, les paiements à vérifier et l'embarquement en direct.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => refetch()}
+              aria-label="Actualiser"
+              className="grid size-10 place-items-center rounded-[12px] bg-white/10 text-white"
             >
-              <Ticket className="size-4" /> Réservations
-            </Link>
-            <Link
-              to="/organizer/scanner"
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-muted"
-            >
-              <QrCode className="size-4 text-primary" /> Scanner un billet
-            </Link>
-            <Link
-              to="/organizer/caravans"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-primary to-orange-500 px-4 py-2.5 text-sm font-black text-black shadow-md hover:brightness-110 active:scale-[0.98]"
-            >
-              <Plus className="size-4" /> Nouveau départ bus
-            </Link>
-          </>
-        }
-      />
+              <RefreshCw className={cn("size-4", isFetching && "animate-spin")} />
+            </button>
+            {canPlan && (
+              <Link
+                to="/organizer/caravans"
+                className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-kb-yellow px-4 text-sm font-extrabold text-kb-ink"
+              >
+                <Plus className="size-4" /> Nouveau départ
+              </Link>
+            )}
+          </div>
+        </div>
 
-      {isLoading ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">Chargement des données…</p>
-      ) : (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard
-              title="Prochain bus en départ"
-              value={nextCaravan?.route.split("→")[1]?.trim() ?? "—"}
-              secondary={`${booked} / ${capacity} places vendues`}
-              icon={Bus}
-            />
-            <KpiCard
-              title="Billets émis"
-              value={String(overview?.kpis.bookings ?? 0)}
-              secondary={`${overview?.kpis.seatsSold ?? 0} passagers enregistrés`}
-              icon={Ticket}
-              accent="info"
-            />
-            <KpiCard
-              title="Recettes totales"
-              value={fcfa(overview?.kpis.revenue ?? 0)}
-              secondary="Wave, OM & Guichet"
+        <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat icon={Bus} label="Départs" value={isLoading ? "…" : today.length} hint="aujourd'hui" />
+          <Stat icon={Users} label="Voyageurs" value={isLoading ? "…" : expected} hint="places payées" />
+          <Stat
+            icon={CheckCircle2}
+            label="À bord"
+            value={isLoading ? "…" : `${boarded}/${tickets}`}
+            hint={tickets ? `${pct(boarded, tickets)} % embarqués` : "aucun billet"}
+          />
+          {data?.cash ? (
+            <Stat
               icon={Wallet}
-              accent="mint"
+              label="Encaissé"
+              value={fcfa(data.cash.total)}
+              hint={`${data.cash.count} paiement${data.cash.count > 1 ? "s" : ""} aujourd'hui`}
             />
-            <KpiCard
-              title="Satisfaction voyageurs"
-              value={`${overview?.kpis.rating ?? 5.0}/5`}
-              secondary={`${overview?.kpis.reviews ?? 0} avis passagers`}
-              icon={Star}
-              accent="warning"
-            />
-          </div>
+          ) : (
+            <Stat icon={Clock} label="À vérifier" value={isLoading ? "…" : (data?.pendingCount ?? 0)} hint="paiements en attente" />
+          )}
+        </div>
+      </section>
 
-          <div className="mt-4">
-            <InsightBanner
-              message={`Taux de remplissage global de la flotte : ${overview?.kpis.fillRate ?? 0}%. ${
-                overview?.kpis.upcoming ?? 0
-              } départ(s) de bus programmé(s).`}
-            />
-          </div>
+      {error && (
+        <p className="rounded-[16px] bg-danger/10 px-4 py-3 text-sm font-semibold text-danger">
+          Impossible de charger la journée : {(error as Error).message}
+        </p>
+      )}
 
-          <div className="mt-4 grid gap-4 xl:grid-cols-3">
-            <Panel
-              className="xl:col-span-2"
-              title="Performance"
-              description="Revenus et réservations des derniers mois"
-              bodyClassName="p-3 sm:p-5"
-            >
-              <div className="h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={overview?.series ?? []} margin={{ left: -18, right: 8, top: 8 }}>
-                    <defs>
-                      <linearGradient id="gradRes" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--color-info)" stopOpacity={0.35} />
-                        <stop offset="100%" stopColor="var(--color-info)" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="gradOcc" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--color-mint)" stopOpacity={0.3} />
-                        <stop offset="100%" stopColor="var(--color-mint)" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="4 4" stroke="var(--color-border)" vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tickLine={false}
-                      axisLine={false}
-                      tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
-                    />
-                    <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} />
-                    <Tooltip
-                      contentStyle={{
-                        borderRadius: 14,
-                        border: "1px solid var(--color-border)",
-                        fontSize: 12,
-                        background: "var(--color-card)",
-                      }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="bookings"
-                      name="Réservations"
-                      stroke="var(--color-mint)"
-                      strokeWidth={2}
-                      fill="url(#gradOcc)"
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="revenue"
-                      name="Revenus"
-                      stroke="var(--color-info)"
-                      strokeWidth={2.5}
-                      fill="url(#gradRes)"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
+      <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
+        <div className="space-y-6">
+          <section>
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold uppercase tracking-[0.12em] text-[#5B6070]">
+              <Bus className="size-4" /> Départs du jour
+            </h2>
+            {isLoading ? (
+              <div className="grid gap-4 md:grid-cols-2">
+                {[0, 1].map((i) => (
+                  <div key={i} className="h-64 animate-pulse rounded-[20px] bg-white" />
+                ))}
               </div>
-            </Panel>
+            ) : today.length === 0 ? (
+              <div className="rounded-[20px] bg-white">
+                <EmptyState
+                  icon={CalendarClock}
+                  message="Aucun départ prévu aujourd'hui."
+                  cta={
+                    canPlan ? (
+                      <Link to="/organizer/caravans" className="text-sm font-extrabold text-[#121317] underline decoration-kb-yellow decoration-2 underline-offset-4">
+                        Programmer un départ
+                      </Link>
+                    ) : undefined
+                  }
+                />
+              </div>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                {today.map((d) => (
+                  <DepartureCard key={d.id} d={d} canScan={canScan} seesMoney={Boolean(data?.seesMoney)} />
+                ))}
+              </div>
+            )}
+          </section>
 
-            <Panel title="État des places" description={`${occupancy}% de remplissage`}>
-              <ProgressBar value={occupancy} />
-              <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                {[
-                  { label: "Occupées", value: booked, dot: "bg-primary-accent" },
-                  { label: "Disponibles", value: available, dot: "bg-muted-foreground/40" },
-                ].map((s) => (
-                  <div key={s.label} className="rounded-xl bg-muted/50 p-3">
-                    <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-                      <span className={cn("size-1.5 rounded-full", s.dot)} /> {s.label}
-                    </dt>
-                    <dd className="mt-0.5 text-lg font-extrabold">{s.value}</dd>
+          <Panel title="Prochains départs" description="Les 7 prochains jours">
+            {(data?.upcoming ?? []).length === 0 ? (
+              <p className="py-4 text-center text-sm text-[#5B6070]">Aucun départ programmé pour la semaine.</p>
+            ) : (
+              <ul className="divide-y divide-[#EEF0F3]">
+                {data!.upcoming.map((d) => {
+                  const fill = pct(d.booked, d.capacity);
+                  return (
+                    <li key={d.id} className="flex items-center gap-4 py-3">
+                      <div className="w-20 shrink-0">
+                        <p className="text-xs font-bold capitalize text-[#5B6070]">{dayLabel(d.departureAt)}</p>
+                        <p className="text-sm font-black text-[#121317]">{time(d.departureAt)}</p>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-extrabold text-[#121317]">
+                          {d.from} <span className="text-kb-yellow">→</span> {d.to}
+                        </p>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <Bar value={fill} />
+                          <span className="shrink-0 text-[11px] font-bold text-[#5B6070]">
+                            {d.booked}/{d.capacity}
+                          </span>
+                        </div>
+                      </div>
+                      {d.status === "draft" && (
+                        <span className="shrink-0 rounded-full bg-[#EEF0F3] px-2 py-0.5 text-[10px] font-extrabold text-[#5B6070]">
+                          Brouillon
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        <div className="space-y-6">
+          <Panel
+            title={
+              <span className="flex items-center gap-2">
+                Paiements à vérifier
+                {(data?.pendingCount ?? 0) > 0 && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-kb-yellow px-1.5 text-[10px] font-extrabold text-kb-ink">
+                    {data!.pendingCount}
+                  </span>
+                )}
+              </span>
+            }
+            description="Réservations payées par Wave ou Orange Money, en attente de validation"
+            bodyClassName="px-5 py-1"
+          >
+            {(data?.pending ?? []).length === 0 ? (
+              <p className="flex items-center justify-center gap-2 py-6 text-sm font-semibold text-[#5B6070]">
+                <CheckCircle2 className="size-4 text-[#16A34A]" /> Tout est à jour.
+              </p>
+            ) : (
+              <>
+                <ul className="divide-y divide-[#EEF0F3]">
+                  {data!.pending.map((p) => (
+                    <PendingRow key={p.id} p={p} />
+                  ))}
+                </ul>
+                {canBook && (
+                  <Link
+                    to="/organizer/bookings"
+                    className="mb-4 mt-1 flex h-11 items-center justify-center gap-2 rounded-[12px] bg-kb-yellow text-sm font-extrabold text-kb-ink"
+                  >
+                    Valider les paiements <ArrowRight className="size-4" />
+                  </Link>
+                )}
+              </>
+            )}
+          </Panel>
+
+          {data?.cash && (
+            <Panel title="Caisse du jour" description="Paiements confirmés aujourd'hui">
+              <p className="font-brand text-3xl font-black italic text-[#121317]">{fcfa(data.cash.total)}</p>
+              <dl className="mt-4 space-y-2 text-sm">
+                {(
+                  [
+                    ["Wave", data.cash.wave],
+                    ["Orange Money", data.cash.orange],
+                    ["Autres", data.cash.other],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="flex justify-between">
+                    <dt className="font-semibold text-[#5B6070]">{label}</dt>
+                    <dd className="font-extrabold text-[#121317]">{fcfa(value)}</dd>
                   </div>
                 ))}
               </dl>
-              {capacity > 0 && (
-                <div className="mt-4 grid grid-cols-10 gap-1.5">
-                  {Array.from({ length: capacity }).map((_, i) => (
-                    <span
-                      key={i}
-                      title={`Place ${i + 1}`}
-                      className={cn("aspect-square rounded-[5px]", i < booked ? "bg-primary-accent" : "bg-muted")}
-                    />
-                  ))}
-                </div>
-              )}
+              <Link
+                to="/organizer/payments"
+                className="mt-4 inline-flex items-center gap-1 text-xs font-extrabold text-[#121317] underline decoration-kb-yellow decoration-2 underline-offset-4"
+              >
+                Voir la caisse <ArrowRight className="size-3" />
+              </Link>
             </Panel>
-          </div>
+          )}
 
-          <div className="mt-4 grid gap-4 xl:grid-cols-3">
-            <Panel
-              className="xl:col-span-2"
-              title="Réservations récentes"
-              actions={
-                <Link to="/organizer/bookings" className="text-xs font-bold text-primary-accent hover:underline">
-                  Tout voir
-                </Link>
-              }
-              bodyClassName="p-0"
-            >
-              {recentBookings.length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">Aucune réservation pour l'instant.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px] text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-                        <th className="px-5 py-3 font-semibold">Étudiant</th>
-                        <th className="px-5 py-3 font-semibold">Trajet</th>
-                        <th className="px-5 py-3 font-semibold">Montant</th>
-                        <th className="px-5 py-3 font-semibold">Paiement</th>
-                        <th className="px-5 py-3 font-semibold">Date</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {recentBookings.map((b) => (
-                        <tr key={b.id} className="transition-colors hover:bg-muted/40">
-                          <td className="px-5 py-3">
-                            <span className="flex items-center gap-3">
-                              <Avatar initials={initialsOf(b.student)} />
-                              <span className="min-w-0">
-                                <span className="block truncate font-semibold">{b.student}</span>
-                                <span className="block text-[11px] text-muted-foreground">{b.reference}</span>
-                              </span>
-                            </span>
-                          </td>
-                          <td className="px-5 py-3">{b.route}</td>
-                          <td className="px-5 py-3 font-semibold">{fcfa(b.amount)}</td>
-                          <td className="px-5 py-3">
-                            <span
-                              className={cn(
-                                "rounded-full px-2.5 py-1 text-[11px] font-bold",
-                                paymentTone[b.paymentStatus] ?? "bg-muted text-muted-foreground",
-                              )}
-                            >
-                              {b.method ? (
-                                <PaymentMark method={b.method as any} className="h-8 w-auto min-w-[3rem] shadow-none border-none bg-transparent" />
-                              ) : (
-                                "—"
-                              )}
-                            </span>
-                          </td>
-                          <td className="px-5 py-3 text-muted-foreground">{dateTimeFr(b.createdAt)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </Panel>
-
-            <Panel title="Activité récente">
-              {recentBookings.length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">Aucune activité récente.</p>
-              ) : (
-                <ol className="space-y-4">
-                  {recentBookings.map((b) => (
-                    <li key={b.id} className="flex gap-3">
-                      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
-                        <CreditCard className="size-4" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-sm font-semibold leading-tight">Réservation {b.reference}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {b.student} — {fcfa(b.amount)}
-                        </span>
-                        <span className="block text-[11px] text-muted-foreground/70">{dateTimeFr(b.createdAt)}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </Panel>
-          </div>
-        </>
-      )}
-    </>
+          {!canBook && (data?.pendingCount ?? 0) > 0 && (
+            <p className="flex items-start gap-2 rounded-[16px] bg-white px-4 py-3 text-xs font-semibold text-[#5B6070]">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-kb-yellow" />
+              La validation des paiements est faite par la direction ou le chef d'agence.
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

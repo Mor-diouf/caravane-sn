@@ -21,6 +21,7 @@ import {
   organizerSettings,
   organizerTeam,
 } from "@/lib/organizer.functions";
+import { organizerToday } from "@/lib/organizer-today.functions";
 
 export const accessQuery = () =>
   queryOptions({ queryKey: ["access"], queryFn: () => getMyAccess() });
@@ -46,6 +47,12 @@ export const adminAnalyticsQuery = () =>
 
 export const orgOverviewQuery = () =>
   queryOptions({ queryKey: ["organizer", "overview"], queryFn: () => organizerOverview() });
+export const orgTodayQuery = () =>
+  queryOptions({
+    queryKey: ["organizer", "today"],
+    queryFn: () => organizerToday(),
+    refetchInterval: 30_000,
+  });
 export const orgCaravansQuery = () =>
   queryOptions({ queryKey: ["organizer", "caravans"], queryFn: () => organizerListCaravans() });
 export const orgBookingsQuery = () =>
