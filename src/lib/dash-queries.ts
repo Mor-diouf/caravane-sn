@@ -14,7 +14,6 @@ import {
 import {
   organizerListBookings,
   organizerListCaravans,
-  organizerOverview,
   organizerPayments,
   organizerReputation,
   organizerSettings,
@@ -44,8 +43,6 @@ export const adminSettingsQuery = () =>
 export const adminAnalyticsQuery = () =>
   queryOptions({ queryKey: ["admin", "analytics"], queryFn: () => adminAnalytics() });
 
-export const orgOverviewQuery = () =>
-  queryOptions({ queryKey: ["organizer", "overview"], queryFn: () => organizerOverview() });
 export const orgTodayQuery = () =>
   queryOptions({
     queryKey: ["organizer", "today"],

@@ -22,9 +22,8 @@ import {
 import { toast } from "sonner";
 import { Html5Qrcode } from "html5-qrcode";
 import { KpiCard, PageHeader, Panel, ProgressBar } from "@/components/organizer/ui";
-import { orgOverviewQuery } from "@/lib/dash-queries";
+import { orgTodayQuery } from "@/lib/dash-queries";
 import { organizerScanTicket } from "@/lib/organizer.functions";
-import { activeCaravan as mockActiveCaravan } from "@/lib/organizer";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/organizer/scanner")({
@@ -136,12 +135,14 @@ function ScannerPage() {
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const { data: dbOverview } = useQuery(orgOverviewQuery());
+  const { data: todayData } = useQuery(orgTodayQuery());
   const scanFn = useServerFn(organizerScanTicket);
 
   const activeCaravans = useMemo(() => {
-    return dbOverview?.caravans?.filter(c => c.status !== "cancelled" && c.status !== "completed") || [];
-  }, [dbOverview]);
+    return [...(todayData?.today ?? []), ...(todayData?.upcoming ?? [])]
+      .filter((c) => c.status !== "cancelled" && c.status !== "completed")
+      .map((c) => ({ ...c, route: `${c.from} → ${c.to}` }));
+  }, [todayData]);
 
   useEffect(() => {
     // Preload audio files for zero-latency playback on mobile
@@ -171,9 +172,11 @@ function ScannerPage() {
         date: new Date(c.departureAt).toLocaleDateString("fr-FR"),
         booked: c.booked,
         capacity: c.capacity,
+        tickets: c.tickets,
+        boarded: c.boarded,
       };
     }
-    return mockActiveCaravan;
+    return null;
   }, [activeCaravans, selectedCaravanId]);
 
   const playVoiceFeedback = useCallback((text: string, type: "valid" | "used" | "error") => {
@@ -455,18 +458,25 @@ function ScannerPage() {
   };
 
   const boarded = log.filter((l) => l.ok).length;
+  const boardingPct = activeCaravanInfo?.tickets
+    ? Math.min(100, Math.round((activeCaravanInfo.boarded / activeCaravanInfo.tickets) * 100))
+    : 0;
 
   return (
     <>
       <PageHeader
         title="Scanner les billets"
-        subtitle={`Caravane en cours : ${activeCaravanInfo.route} · ${activeCaravanInfo.date}`}
+        subtitle={
+          activeCaravanInfo
+            ? `Départ contrôlé : ${activeCaravanInfo.route} · ${activeCaravanInfo.date}`
+            : "Aucun départ programmé aujourd'hui ni dans les 7 prochains jours."
+        }
       />
 
       {activeCaravans.length > 1 && (
         <div className="mb-4 animate-in fade-in slide-in-from-top-2">
           <label className="mb-1.5 block text-sm font-bold text-muted-foreground">
-            Sélectionnez la caravane à contrôler :
+            Départ à contrôler :
           </label>
           <div className="relative">
             <select
@@ -476,7 +486,7 @@ function ScannerPage() {
             >
               {activeCaravans.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.route} ({new Date(c.departureAt).toLocaleDateString("fr-FR")})
+                  {c.route} ({new Date(c.departureAt).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })})
                 </option>
               ))}
             </select>
@@ -491,7 +501,13 @@ function ScannerPage() {
       <div className="grid gap-4 sm:grid-cols-3">
         <KpiCard title="Billets validés" value={String(boarded)} icon={CheckCircle2} accent="mint" />
         <KpiCard title="Refusés" value={String(log.length - boarded)} icon={XCircle} accent="warning" />
-        <KpiCard title="Places vendues" value={`${activeCaravanInfo.booked}`} secondary={`sur ${activeCaravanInfo.capacity}`} icon={QrCode} accent="info" />
+        <KpiCard
+          title="À bord"
+          value={activeCaravanInfo ? `${activeCaravanInfo.boarded}/${activeCaravanInfo.tickets}` : "—"}
+          secondary={activeCaravanInfo ? `${activeCaravanInfo.booked}/${activeCaravanInfo.capacity} places prises` : undefined}
+          icon={QrCode}
+          accent="info"
+        />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -747,9 +763,9 @@ function ScannerPage() {
           <div className="mt-4">
             <div className="flex justify-between text-xs font-bold mb-1.5">
               <span className="text-muted-foreground">Progression de l'embarquement</span>
-              <span className="text-primary">{Math.min(100, Math.round((boarded / (activeCaravanInfo.booked || 1)) * 100))}%</span>
+              <span className="text-primary">{boardingPct}%</span>
             </div>
-            <ProgressBar value={Math.min(100, Math.round((boarded / (activeCaravanInfo.booked || 1)) * 100))} tone="mint" />
+            <ProgressBar value={boardingPct} tone="mint" />
           </div>
         </Panel>
 

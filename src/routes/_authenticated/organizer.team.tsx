@@ -2,57 +2,61 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Mail, ShieldCheck, UserPlus, UsersRound } from "lucide-react";
+import { Check, Crown, UserPlus, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
-import { Avatar, KpiCard, PageHeader, Panel, ProBadge } from "@/components/organizer/ui";
+import { Avatar, EmptyState, PageHeader, Panel } from "@/components/organizer/ui";
 import { orgTeamQuery } from "@/lib/dash-queries";
-import { organizerAddMember, organizerRemoveMember } from "@/lib/organizer.functions";
+import { organizerAddMember, organizerRemoveMember, organizerSetMemberRole } from "@/lib/organizer.functions";
 import { initialsOf } from "@/lib/dash-shared";
-import { roleLabels } from "@/lib/organizer";
+import {
+  PERMISSION_LABELS,
+  ROLE_DESCRIPTIONS,
+  ROLE_LABELS,
+  ROLE_PERMISSIONS,
+  type Permission,
+  type StaffRole,
+} from "@/lib/staff-roles";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/organizer/team")({
-  head: () => ({
-    meta: [
-      { title: "Équipe — CaravaneHub Organisateur" },
-      {
-        name: "description",
-        content:
-          "Invitez vos collaborateurs et attribuez des rôles : gestionnaire, finance, contrôleur ou support.",
-      },
-      { property: "og:title", content: "Équipe — CaravaneHub" },
-      {
-        property: "og:description",
-        content: "Travaillez à plusieurs sur vos caravanes avec des permissions claires.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: [{ title: "Équipe — Espace King-Bus" }] }),
   component: TeamPage,
 });
 
-const permissions = [
-  { role: "manager", detail: "Créer et publier des caravanes, gérer les réservations." },
-  { role: "finance", detail: "Consulter les paiements, demander des retraits, exporter." },
-  { role: "scanner", detail: "Scanner les billets et valider les embarquements." },
-  { role: "support", detail: "Répondre aux étudiants et traiter les demandes." },
-];
+const ROLES: StaffRole[] = ["direction", "agence", "controleur", "comptable"];
+const PERMISSIONS: Permission[] = ["departures", "bookings", "guichet", "passengers", "scan", "finance", "reviews", "team", "settings"];
+
+const field =
+  "h-11 w-full rounded-[12px] border border-[#E3E5EA] bg-white px-3 text-sm font-semibold text-[#121317] outline-none focus:border-kb-ink";
 
 function TeamPage() {
   const queryClient = useQueryClient();
   const { data: team, isLoading } = useQuery(orgTeamQuery());
   const addFn = useServerFn(organizerAddMember);
   const removeFn = useServerFn(organizerRemoveMember);
+  const setRoleFn = useServerFn(organizerSetMemberRole);
 
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"manager" | "finance" | "scanner" | "support">("manager");
+  const [role, setRole] = useState<StaffRole>("controleur");
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["organizer", "team"] });
 
   const addMutation = useMutation({
-    mutationFn: (data: { email: string; role: "manager" | "finance" | "scanner" | "support" }) => addFn({ data }),
+    mutationFn: (data: { email: string; role: StaffRole }) => addFn({ data }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["organizer"] });
-      toast.success("Invitation envoyée");
+      refresh();
+      toast.success(`Ajouté à l'équipe comme ${ROLE_LABELS[role]}`);
       setEmail("");
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const roleMutation = useMutation({
+    mutationFn: (data: { memberId: string; role: StaffRole }) => setRoleFn({ data }),
+    onSuccess: (_r, v) => {
+      refresh();
+      toast.success(`Rôle changé : ${ROLE_LABELS[v.role]}`);
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -60,63 +64,114 @@ function TeamPage() {
   const removeMutation = useMutation({
     mutationFn: (data: { memberId: string }) => removeFn({ data }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["organizer"] });
-      toast.success("Membre retiré");
+      refresh();
+      setConfirmRemove(null);
+      toast.success("Membre retiré de l'équipe");
     },
     onError: (error: Error) => toast.error(error.message),
   });
 
   const members = team ?? [];
+  const counts = ROLES.map((r) => ({ role: r, n: members.filter((m) => m.role === r).length }));
 
   return (
     <>
       <PageHeader
-        title={
-          <span className="inline-flex items-center gap-2">
-            Équipe <ProBadge />
-          </span>
-        }
-        subtitle="Déléguez sans partager votre mot de passe."
+        title="Équipe"
+        subtitle="Chaque membre se connecte avec son propre compte King-Bus et ne voit que ce que son rôle permet."
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <KpiCard title="Membres actifs" value={String(members.length)} icon={UsersRound} />
-        <KpiCard title="Rôles disponibles" value={String(Object.keys(roleLabels).length)} icon={ShieldCheck} accent="info" />
-        <KpiCard title="Invitations" value="—" icon={Mail} accent="warning" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {counts.map(({ role: r, n }) => (
+          <div key={r} className="rounded-[18px] bg-white p-4 shadow-[0_1px_3px_rgba(14,15,19,0.06)]">
+            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#5B6070]">{ROLE_LABELS[r]}</p>
+            <p className="mt-1 text-2xl font-black text-[#121317]">{isLoading ? "…" : n}</p>
+          </div>
+        ))}
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Panel className="lg:col-span-2" title="Membres" bodyClassName="p-0">
+        <Panel className="lg:col-span-2" title="Membres" description={`${members.length} personne${members.length > 1 ? "s" : ""}`} bodyClassName="p-0">
           {isLoading ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">Chargement de l'équipe…</p>
+            <p className="py-10 text-center text-sm text-[#5B6070]">Chargement de l'équipe…</p>
+          ) : members.length === 0 ? (
+            <EmptyState icon={UsersRound} message="Personne dans l'équipe pour le moment." />
           ) : (
-            <ul className="divide-y divide-border">
-              {members.map((m) => (
-                <li key={m.id} className="flex items-center gap-4 px-5 py-4">
-                  <Avatar initials={initialsOf(m.name)} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{m.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{m.email}</p>
-                  </div>
-                  <span className="rounded-full bg-brand-soft px-3 py-1 text-[11px] font-bold text-primary">
-                    {roleLabels[m.role] ?? m.role}
-                  </span>
-                  {m.id !== "owner" && (
-                    <button
-                      type="button"
-                      onClick={() => removeMutation.mutate({ memberId: m.id })}
-                      className="text-xs font-bold text-danger hover:underline"
-                    >
-                      Retirer
-                    </button>
-                  )}
-                </li>
-              ))}
+            <ul className="divide-y divide-[#EEF0F3]">
+              {members.map((m) => {
+                const locked = m.isOwner || m.isMe;
+                return (
+                  <li key={m.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
+                    <Avatar initials={initialsOf(m.name)} />
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1.5 truncate text-sm font-extrabold text-[#121317]">
+                        {m.name}
+                        {m.isOwner && <Crown className="size-3.5 text-kb-yellow" aria-label="Propriétaire" />}
+                        {m.isMe && <span className="text-[11px] font-semibold text-[#5B6070]">(vous)</span>}
+                      </p>
+                      <p className="truncate text-xs text-[#5B6070]">
+                        {m.email}
+                        {m.phone && ` · ${m.phone}`}
+                      </p>
+                    </div>
+
+                    {locked || !m.role ? (
+                      <span className="rounded-full bg-kb-ink px-3 py-1 text-[11px] font-extrabold text-kb-yellow">
+                        {m.role ? ROLE_LABELS[m.role] : "Sans rôle"}
+                      </span>
+                    ) : (
+                      <select
+                        aria-label={`Rôle de ${m.name}`}
+                        value={m.role}
+                        disabled={roleMutation.isPending}
+                        onChange={(e) => roleMutation.mutate({ memberId: m.id, role: e.target.value as StaffRole })}
+                        className="h-9 rounded-full border border-[#E3E5EA] bg-white px-3 text-xs font-extrabold text-[#121317] outline-none focus:border-kb-ink"
+                      >
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_LABELS[r]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    {!locked &&
+                      (confirmRemove === m.id ? (
+                        <span className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={removeMutation.isPending}
+                            onClick={() => removeMutation.mutate({ memberId: m.id })}
+                            className="h-9 rounded-full bg-danger px-3 text-xs font-extrabold text-white"
+                          >
+                            Retirer
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Annuler"
+                            onClick={() => setConfirmRemove(null)}
+                            className="grid size-9 place-items-center rounded-full bg-[#F3F4F6] text-[#5B6070]"
+                          >
+                            <X className="size-4" />
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemove(m.id)}
+                          className="text-xs font-bold text-danger hover:underline"
+                        >
+                          Retirer
+                        </button>
+                      ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Panel>
 
-        <Panel title="Inviter un collaborateur">
+        <Panel title="Ajouter un membre" description="La personne doit déjà avoir un compte dans l'application King-Bus.">
           <form
             className="space-y-3"
             onSubmit={(e) => {
@@ -126,49 +181,89 @@ function TeamPage() {
             }}
           >
             <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">
-                Adresse e-mail
-              </span>
+              <span className="mb-1.5 block text-xs font-bold text-[#5B6070]">E-mail de son compte</span>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="prenom@amicale-uasz.sn"
+                placeholder="prenom.nom@gmail.com"
                 maxLength={255}
-                className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+                className={field}
               />
             </label>
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Rôle</span>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as typeof role)}
-                className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
-              >
-                {Object.entries(roleLabels)
-                  .filter(([key]) => key !== "owner")
-                  .map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            <fieldset>
+              <legend className="mb-1.5 block text-xs font-bold text-[#5B6070]">Rôle</legend>
+              <div className="space-y-2">
+                {ROLES.map((r) => (
+                  <label
+                    key={r}
+                    className={cn(
+                      "flex cursor-pointer items-start gap-3 rounded-[14px] border p-3 transition-colors",
+                      role === r ? "border-kb-ink bg-kb-ink text-white" : "border-[#E3E5EA] bg-white",
+                    )}
+                  >
+                    <input type="radio" name="role" value={r} checked={role === r} onChange={() => setRole(r)} className="sr-only" />
+                    <span
+                      className={cn(
+                        "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-2",
+                        role === r ? "border-kb-yellow bg-kb-yellow" : "border-[#C9CDD6]",
+                      )}
+                    />
+                    <span>
+                      <span className="block text-sm font-extrabold">{ROLE_LABELS[r]}</span>
+                      <span className={cn("block text-xs", role === r ? "text-white/65" : "text-[#5B6070]")}>
+                        {ROLE_DESCRIPTIONS[r]}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <button
               type="submit"
               disabled={addMutation.isPending}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-primary py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-60"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-kb-yellow text-sm font-extrabold text-kb-ink disabled:opacity-60"
             >
-              <UserPlus className="size-4" /> {addMutation.isPending ? "Envoi…" : "Envoyer l'invitation"}
+              <UserPlus className="size-4" /> {addMutation.isPending ? "Ajout…" : "Ajouter à l'équipe"}
             </button>
           </form>
-          <ul className="mt-5 space-y-2 border-t border-border pt-4 text-xs text-muted-foreground">
-            {permissions.map((p) => (
-              <li key={p.role}>
-                <span className="font-bold text-foreground">{roleLabels[p.role]} :</span> {p.detail}
-              </li>
-            ))}
-          </ul>
+        </Panel>
+      </div>
+
+      <div className="mt-4">
+        <Panel title="Qui peut faire quoi" bodyClassName="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead>
+                <tr className="border-b border-[#EEF0F3] text-left text-[11px] uppercase tracking-wide text-[#5B6070]">
+                  <th className="px-5 py-3 font-bold">Action</th>
+                  {ROLES.map((r) => (
+                    <th key={r} className="px-3 py-3 text-center font-bold">
+                      {ROLE_LABELS[r]}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EEF0F3]">
+                {PERMISSIONS.map((p) => (
+                  <tr key={p}>
+                    <td className="px-5 py-2.5 font-semibold text-[#121317] first-letter:uppercase">{PERMISSION_LABELS[p]}</td>
+                    {ROLES.map((r) => (
+                      <td key={r} className="px-3 py-2.5 text-center">
+                        {ROLE_PERMISSIONS[r].includes(p) ? (
+                          <Check className="mx-auto size-4 text-[#16A34A]" aria-label="Oui" />
+                        ) : (
+                          <span className="text-[#C9CDD6]" aria-label="Non">
+                            —
+                          </span>
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Panel>
       </div>
     </>

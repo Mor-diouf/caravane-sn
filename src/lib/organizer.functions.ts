@@ -2,111 +2,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-export const organizerOverview = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const { requirePermission, monthKey, monthLabel } = await import("@/lib/dash.server");
-    const supabase = context.supabase;
-    const { organizerId, role } = await requirePermission(supabase, context.userId, "passengers");
-    const { can } = await import("@/lib/staff-roles");
-    // Les recettes ne sont montrées qu'aux rôles qui ont accès à la caisse
-    const seesMoney = can(role, "finance");
-
-    const [org, caravans, reviews, payouts] = await Promise.all([
-      supabase
-        .from("organizers")
-        .select("id, name, status, is_pro, rating, commission_rate, universities(abbr, name)")
-        .eq("id", organizerId)
-        .maybeSingle(),
-      supabase
-        .from("caravans")
-        .select(
-          `id, from_label, to_label, departure_at, price_fcfa, total_seats, seats_left, status, layout,
-           is_hidden, bookings(id, seats, amount_fcfa, status, created_at, user_id)`,
-        )
-        .eq("organizer_id", organizerId)
-        .order("departure_at", { ascending: false }),
-      supabase.from("reviews").select("rating, status, created_at").eq("organizer_id", organizerId),
-      supabase.from("payouts").select("amount_fcfa, status").eq("organizer_id", organizerId),
-    ]);
-    for (const r of [org, caravans, reviews, payouts]) if (r.error) throw new Error(r.error.message);
-
-    const list = caravans.data ?? [];
-    const allBookings = list.flatMap((c) =>
-      (c.bookings ?? []).map((b) => ({ ...b, caravan: c })),
-    );
-    const active = allBookings.filter((b) => b.status === "confirmed" || b.status === "pending");
-    const revenue = active.reduce((a, b) => a + b.amount_fcfa, 0);
-    const seatsTotal = list.reduce((a, c) => a + c.total_seats, 0);
-    const seatsSold = list.reduce((a, c) => a + (c.total_seats - c.seats_left), 0);
-    const commissionRate = Number(org.data?.commission_rate ?? 0.08);
-
-    const byMonth = new Map<string, { revenue: number; bookings: number }>();
-    for (const b of active) {
-      const key = monthKey(b.created_at);
-      const cur = byMonth.get(key) ?? { revenue: 0, bookings: 0 };
-      cur.revenue += b.amount_fcfa;
-      cur.bookings += b.seats;
-      byMonth.set(key, cur);
-    }
-    const series = [...byMonth.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .slice(-6)
-      .map(([key, v]) => ({ label: monthLabel(key), revenue: v.revenue, bookings: v.bookings }));
-
-    const published = reviews.data?.filter((r) => r.status === "published") ?? [];
-    const rating = published.length
-      ? Math.round((published.reduce((a, r) => a + r.rating, 0) / published.length) * 10) / 10
-      : 0;
-
-    const money = (v: number) => (seesMoney ? v : 0);
-    return {
-      seesMoney,
-      organizer: {
-        id: organizerId,
-        name: org.data?.name ?? "KING-BUS",
-        status: org.data?.status ?? "pending",
-        isPro: Boolean(org.data?.is_pro),
-        university: org.data?.universities?.name ?? "—",
-        universityAbbr: org.data?.universities?.abbr ?? "—",
-        commissionRate,
-      },
-      kpis: {
-        revenue: money(revenue),
-        netRevenue: money(Math.round(revenue * (1 - commissionRate))),
-        commission: money(Math.round(revenue * commissionRate)),
-        bookings: active.length,
-        seatsSold,
-        fillRate: seatsTotal ? Math.round((seatsSold / seatsTotal) * 100) : 0,
-        upcoming: list.filter(
-          (c) => c.status === "published" && new Date(c.departure_at) > new Date(),
-        ).length,
-        rating,
-        reviews: published.length,
-        pendingPayouts: money(
-          (payouts.data ?? []).filter((p) => p.status === "requested").reduce((a, p) => a + p.amount_fcfa, 0),
-        ),
-      },
-      series: series.map((x) => ({ ...x, revenue: money(x.revenue) })),
-      caravans: list.map((c) => ({
-        id: c.id,
-        route: `${c.from_label} → ${c.to_label}`,
-        departureAt: c.departure_at,
-        price: c.price_fcfa,
-        capacity: c.total_seats,
-        booked: c.total_seats - c.seats_left,
-        revenue: money(
-          (c.bookings ?? [])
-            .filter((b) => b.status === "confirmed" || b.status === "pending")
-            .reduce((a, b) => a + b.amount_fcfa, 0),
-        ),
-        status: c.status,
-        hidden: c.is_hidden,
-        layout: c.layout,
-      })),
-    };
-  });
-
 import {
   parseStops,
   stripStopsFromAbout,
@@ -1070,17 +965,24 @@ export const organizerTeam = createServerFn({ method: "GET" })
         []
       : [];
 
-    const rows = (members.data ?? []).map((m) => {
-      const p = profiles.find((x) => x.id === m.user_id);
-      return {
-        id: m.id,
-        userId: m.user_id,
-        name: p?.full_name || "Membre",
-        email: p?.email ?? "—",
-        role: m.role as string,
-        createdAt: m.created_at,
-      };
-    });
+    const { roleFromDb } = await import("@/lib/staff-roles");
+    const ownerId = org.data?.owner_id ?? null;
+    const rows = (members.data ?? [])
+      .filter((m) => m.user_id !== ownerId)
+      .map((m) => {
+        const p = profiles.find((x) => x.id === m.user_id);
+        return {
+          id: m.id,
+          userId: m.user_id,
+          name: p?.full_name || "Membre",
+          email: p?.email ?? "—",
+          phone: p?.phone ?? null,
+          role: roleFromDb(m.role as string),
+          isOwner: false,
+          isMe: m.user_id === context.userId,
+          createdAt: m.created_at as string,
+        };
+      });
 
     if (org.data?.owner_id) {
       const p = profiles.find((x) => x.id === org.data!.owner_id);
@@ -1089,7 +991,10 @@ export const organizerTeam = createServerFn({ method: "GET" })
         userId: org.data.owner_id,
         name: p?.full_name || "Propriétaire",
         email: p?.email ?? "—",
-        role: "owner",
+        phone: p?.phone ?? null,
+        role: "direction",
+        isOwner: true,
+        isMe: org.data.owner_id === context.userId,
         createdAt: "",
       });
     }
@@ -1103,7 +1008,7 @@ export const organizerAddMember = createServerFn({ method: "POST" })
     z
       .object({
         email: z.string().trim().toLowerCase().email(),
-        role: z.enum(["manager", "finance", "scanner", "support"]),
+        role: z.enum(["direction", "agence", "controleur", "comptable"]),
       })
       .parse(d),
   )
@@ -1125,10 +1030,48 @@ export const organizerAddMember = createServerFn({ method: "POST" })
     const { data: org } = await supabaseAdmin.from("organizers").select("owner_id").eq("id", organizerId).maybeSingle();
     if (org?.owner_id === profile.id) throw new Error("Le propriétaire a toujours le rôle Direction.");
 
+    const { ROLE_TO_DB } = await import("@/lib/staff-roles");
     const { error } = await supabaseAdmin.from("organizer_members").upsert(
-      { organizer_id: organizerId, user_id: profile.id, role: data.role } as never,
+      { organizer_id: organizerId, user_id: profile.id, role: ROLE_TO_DB[data.role] } as never,
       { onConflict: "organizer_id,user_id" },
     );
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+/** Change le rôle d'un membre (Direction uniquement ; ni soi-même, ni le propriétaire). */
+export const organizerSetMemberRole = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d) =>
+    z
+      .object({
+        memberId: z.string().uuid(),
+        role: z.enum(["direction", "agence", "controleur", "comptable"]),
+      })
+      .parse(d),
+  )
+  .handler(async ({ context, data }) => {
+    const { requirePermission } = await import("@/lib/dash.server");
+    const { organizerId } = await requirePermission(context.supabase, context.userId, "team");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { ROLE_TO_DB } = await import("@/lib/staff-roles");
+
+    const { data: member } = await supabaseAdmin
+      .from("organizer_members")
+      .select("id, user_id")
+      .eq("id", data.memberId)
+      .eq("organizer_id", organizerId)
+      .maybeSingle();
+    if (!member) throw new Error("Membre introuvable");
+    if (member.user_id === context.userId) throw new Error("Vous ne pouvez pas changer votre propre rôle.");
+
+    const { data: org } = await supabaseAdmin.from("organizers").select("owner_id").eq("id", organizerId).maybeSingle();
+    if (org?.owner_id === member.user_id) throw new Error("Le propriétaire a toujours le rôle Direction.");
+
+    const { error } = await supabaseAdmin
+      .from("organizer_members")
+      .update({ role: ROLE_TO_DB[data.role] } as never)
+      .eq("id", member.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });

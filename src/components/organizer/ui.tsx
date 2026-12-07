@@ -71,8 +71,8 @@ export function KpiCard({
 }: {
   title: string;
   value: string;
-  secondary?: string;
-  trend?: string;
+  secondary?: string | undefined;
+  trend?: string | undefined;
   icon: ComponentType<{ className?: string }>;
   accent?: "brand" | "mint" | "info" | "warning";
 }) {
