@@ -448,26 +448,6 @@ export const organizerListBookings = createServerFn({ method: "GET" })
     });
   });
 
-export const organizerSetBookingStatus = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((d) =>
-    z
-      .object({
-        bookingId: z.string().uuid(),
-        status: z.enum(["pending", "confirmed", "cancelled", "refunded"]),
-      })
-      .parse(d),
-  )
-  .handler(async ({ context, data }) => {
-    const supabase = context.supabase;
-    const { error } = await supabase
-      .from("bookings")
-      .update({ status: data.status } as never)
-      .eq("id", data.bookingId);
-    if (error) throw new Error(error.message);
-    return { ok: true };
-  });
-
 export const organizerConfirmBookingManual = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) =>
@@ -951,9 +931,47 @@ export const organizerRequestPayout = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }) => {
     const { requireOrganizerId } = await import("@/lib/dash.server");
-    const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
-    const { error } = await supabase.from("payouts").insert({
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const organizerId = await requireOrganizerId(context.supabase, context.userId);
+
+    // La caravane doit appartenir à cet organisateur
+    const { data: caravan } = await supabaseAdmin
+      .from("caravans")
+      .select("id")
+      .eq("id", data.caravanId)
+      .eq("organizer_id", organizerId)
+      .maybeSingle();
+    if (!caravan) throw new Error("Caravane introuvable");
+
+    // Solde disponible = paiements encaissés (hors commission) - versements déjà demandés ou payés
+    const { data: bookings } = await supabaseAdmin
+      .from("bookings")
+      .select("id")
+      .eq("caravan_id", data.caravanId);
+    const bookingIds = (bookings ?? []).map((b) => b.id);
+    const { data: payments } = bookingIds.length
+      ? await supabaseAdmin
+          .from("payments")
+          .select("amount_fcfa, commission_fcfa")
+          .in("booking_id", bookingIds)
+          .eq("status", "paid")
+      : { data: [] as { amount_fcfa: number; commission_fcfa: number }[] };
+    const { data: payouts } = await supabaseAdmin
+      .from("payouts")
+      .select("amount_fcfa")
+      .eq("caravan_id", data.caravanId)
+      .in("status", ["requested", "approved", "paid"]);
+
+    const net = (payments ?? []).reduce((a, p) => a + p.amount_fcfa - p.commission_fcfa, 0);
+    const alreadyRequested = (payouts ?? []).reduce((a, p) => a + p.amount_fcfa, 0);
+    const available = net - alreadyRequested;
+    if (data.amount > available) {
+      throw new Error(
+        `Montant supérieur au solde disponible (${Math.max(available, 0).toLocaleString("fr-FR")} FCFA)`,
+      );
+    }
+
+    const { error } = await supabaseAdmin.from("payouts").insert({
       organizer_id: organizerId,
       caravan_id: data.caravanId,
       amount_fcfa: data.amount,

@@ -33,12 +33,12 @@ function createSupabaseAdminClient() {
   const SUPABASE_URL =
     process.env['SUPABASE_URL'] ||
     process.env['VITE_SUPABASE_URL'] ||
-    "https://szuvxthwsilzlpdqgyvx.supabase.co";
+    "https://bgywpaicfbtpnxxjwfpu.supabase.co";
   const SUPABASE_SERVICE_ROLE_KEY =
     process.env['SUPABASE_SERVICE_ROLE_KEY'] ||
     process.env['SUPABASE_PUBLISHABLE_KEY'] ||
     process.env['VITE_SUPABASE_PUBLISHABLE_KEY'] ||
-    "sb_publishable_CC09O_VBnfHGp_VbUOxrVA_9fR-9KWy";
+    "sb_publishable_bCKoq7mskDyyreEBZEIVZQ_P8821EG1";
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     global: {

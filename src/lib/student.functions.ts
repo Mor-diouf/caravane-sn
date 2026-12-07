@@ -12,6 +12,16 @@ import {
 } from "@/lib/student-shared";
 import { getCached, setCached, invalidateCache } from "@/lib/server-cache";
 
+// Photo ou PDF lu par le navigateur (readAsDataURL), 5 Mo maximum.
+const identityDocument = z
+  .string()
+  .max(7_000_000, "Document trop volumineux (5 Mo maximum)")
+  .regex(
+    // Pas de SVG : il peut contenir du script exécuté à l'ouverture par l'admin.
+    /^data:(image\/(png|jpe?g|webp|gif|bmp|heic|heif)|application\/pdf);base64,[A-Za-z0-9+/=]+$/,
+    "Format de document non accepté (photo ou PDF)",
+  );
+
 export const listUniversities = createServerFn({ method: "GET" }).handler(
   async (): Promise<UniversityRow[]> => {
     const cached = getCached<UniversityRow[]>("universities");
@@ -230,11 +240,11 @@ export const initiateWavePayment = createServerFn({ method: "POST" })
       .object({
         caravanId: z.string().uuid(),
         seats: z.number().int().min(1).max(6),
-        payerPhone: z.string().min(9),
-        passengerName: z.string().optional(),
-        stopId: z.string().optional(),
-        pickupStop: z.string().optional(),
-        selectedSeats: z.array(z.string()).optional(),
+        payerPhone: z.string().min(9).max(20),
+        passengerName: z.string().max(120).optional(),
+        stopId: z.string().max(80).optional(),
+        pickupStop: z.string().max(120).optional(),
+        selectedSeats: z.array(z.string().min(1).max(20)).max(6).optional(),
       })
       .parse(data),
   )
@@ -242,15 +252,35 @@ export const initiateWavePayment = createServerFn({ method: "POST" })
     // 1. Fetch Caravan and its payment_link
     const { data: caravan, error: caravanError } = await context.supabase
       .from("caravans")
-      .select("id, price_fcfa, seats_left, payment_link, about")
+      .select("id, price_fcfa, seats_left, payment_link, about, status, is_hidden, departure_at, layout")
       .eq("id", data.caravanId)
       .maybeSingle();
 
     if (caravanError || !caravan) throw new Error("Caravane introuvable");
+    if (caravan.status !== "published" || caravan.is_hidden)
+      throw new Error("Cette caravane n'est pas ouverte à la réservation");
+    if (new Date(caravan.departure_at).getTime() <= Date.now())
+      throw new Error("Cette caravane est déjà partie");
     if (caravan.seats_left < data.seats)
       throw new Error("Il ne reste pas assez de places disponibles");
     if (!caravan.payment_link)
       throw new Error("Paiement non disponible pour cette caravane (Lien manquant)");
+
+    // Sièges choisis : autant que de places, sans doublon, et présents sur le plan du bus.
+    // (La base revérifie qu'ils ne sont pas déjà pris, sous verrou.)
+    const selectedSeats = data.selectedSeats ?? [];
+    if (selectedSeats.length > 0) {
+      if (selectedSeats.length !== data.seats || new Set(selectedSeats).size !== data.seats)
+        throw new Error("Le nombre de sièges choisis ne correspond pas au nombre de places");
+      const layoutSeats: unknown[] = Array.isArray((caravan.layout as any)?.seats)
+        ? (caravan.layout as any).seats
+        : [];
+      const validIds = new Set(
+        layoutSeats.map((s: any) => s?.id).filter((id): id is string => typeof id === "string"),
+      );
+      if (validIds.size > 0 && !selectedSeats.every((s) => validIds.has(s)))
+        throw new Error("Siège inconnu sur le plan de ce bus");
+    }
 
     // Compute price: check if an intermediate stop is selected
     const stops = parseStops((caravan as any)?.stops, caravan?.about);
@@ -270,7 +300,7 @@ export const initiateWavePayment = createServerFn({ method: "POST" })
     }
 
     const amount = unitPrice * data.seats;
-    const ref = `BK-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
+    const ref = `BK-${globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
 
     // Embed boarding point inside passenger_name for universal compatibility
     let basePassengerName = data.passengerName?.trim();
@@ -296,22 +326,26 @@ export const initiateWavePayment = createServerFn({ method: "POST" })
       status: "pending",
       payer_phone: data.payerPhone.replace(/\s/g, ""),
       passenger_name: passengerNameWithBoarding,
-      selected_seats: data.selectedSeats || [],
+      selected_seats: selectedSeats,
     };
     if (selectedStopName) {
       insertPayload['pickup_stop'] = selectedStopName;
     }
 
-    let { data: booking, error: bookingError } = await context.supabase
+    // Les étudiants n'ont plus le droit d'insérer eux-mêmes une réservation :
+    // seul le serveur le fait, avec le montant calculé ci-dessus.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    let { data: booking, error: bookingError } = await supabaseAdmin
       .from("bookings")
       .insert(insertPayload as never)
       .select("id")
       .single();
 
-    if (bookingError && insertPayload['pickup_stop']) {
+    if (bookingError && insertPayload['pickup_stop'] && /pickup_stop/.test(bookingError.message)) {
       // Column pickup_stop might not exist yet if migration has not been applied
       delete insertPayload['pickup_stop'];
-      const retry = await context.supabase
+      const retry = await supabaseAdmin
         .from("bookings")
         .insert(insertPayload as never)
         .select("id")
@@ -362,10 +396,10 @@ export const requestOrganizerAccount = createServerFn({ method: "POST" })
   .validator((data) =>
     z
       .object({
-        name: z.string().min(2),
-        phone: z.string().min(9),
-        studentCardBase64: z.string(),
-        idCardBase64: z.string(),
+        name: z.string().min(2).max(120),
+        phone: z.string().min(9).max(20),
+        studentCardBase64: identityDocument,
+        idCardBase64: identityDocument,
       })
       .parse(data),
   )
@@ -404,16 +438,27 @@ export const requestOrganizerAccount = createServerFn({ method: "POST" })
         status: "pending",
         commission_rate: 0.05, // default
         university_id: profile?.university_id || null,
-        documents: {
-          student_card: data.studentCardBase64,
-          id_card: data.idCardBase64,
-          submitted_at: new Date().toISOString(),
-        },
       })
       .select("id")
       .single();
 
     if (insertError) throw new Error(insertError.message);
+
+    // Les pièces d'identité vont dans une table privée (jamais lisible via l'API publique)
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: docError } = await supabaseAdmin.from("organizer_documents" as never).upsert(
+      {
+        organizer_id: newOrg.id,
+        student_card: data.studentCardBase64,
+        id_card: data.idCardBase64,
+        submitted_at: new Date().toISOString(),
+      } as never,
+      { onConflict: "organizer_id" },
+    );
+    if (docError) {
+      await supabaseAdmin.from("organizers").delete().eq("id", newOrg.id);
+      throw new Error("Impossible d'enregistrer vos documents, réessayez.");
+    }
 
     // 4. Log the action so it appears on the Admin Dashboard activity feed
     await context.supabase.from("audit_log").insert({
@@ -456,11 +501,12 @@ export const submitCaravanReview = createServerFn({ method: "POST" })
       .select("id, status, tickets(status, checked_in_at)")
       .eq("user_id", context.userId)
       .eq("caravan_id", data.caravanId)
+      .eq("status", "confirmed")
       .limit(1)
       .maybeSingle();
 
     if (bookingErr || !booking) {
-      throw new Error("Vous devez avoir réservé cette caravane pour donner votre avis.");
+      throw new Error("Vous devez avoir une réservation payée sur cette caravane pour donner votre avis.");
     }
 
     // 3. Upsert review
@@ -474,10 +520,10 @@ export const submitCaravanReview = createServerFn({ method: "POST" })
     if (existingReview) {
       const { error: upErr } = await supabaseAdmin
         .from("reviews")
+        // Le statut n'est pas touché : un avis masqué par l'admin reste masqué.
         .update({
           rating: data.rating,
           comment: data.comment || null,
-          status: "published",
         } as never)
         .eq("id", existingReview.id);
       if (upErr) throw new Error(upErr.message);

@@ -33,8 +33,8 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server(
   async ({ next }) => {
     
-    const SUPABASE_URL = process.env['SUPABASE_URL'] || "https://szuvxthwsilzlpdqgyvx.supabase.co";
-    const SUPABASE_PUBLISHABLE_KEY = process.env['SUPABASE_PUBLISHABLE_KEY'] || "sb_publishable_CC09O_VBnfHGp_VbUOxrVA_9fR-9KWy";
+    const SUPABASE_URL = process.env['SUPABASE_URL'] || "https://bgywpaicfbtpnxxjwfpu.supabase.co";
+    const SUPABASE_PUBLISHABLE_KEY = process.env['SUPABASE_PUBLISHABLE_KEY'] || "sb_publishable_bCKoq7mskDyyreEBZEIVZQ_P8821EG1";
 
     if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
       const missing = [
@@ -96,6 +96,16 @@ export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server
 
     if (!data.claims.sub) {
       throw new Error('Unauthorized: No user ID found in token');
+    }
+
+    // Compte bloqué par un administrateur : plus aucune action côté serveur
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('is_blocked')
+      .eq('id', data.claims.sub)
+      .maybeSingle();
+    if (profile?.is_blocked) {
+      throw new Error("Votre compte a été bloqué. Contactez l'administration.");
     }
 
     return next({

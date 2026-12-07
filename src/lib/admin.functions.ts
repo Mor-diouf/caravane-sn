@@ -147,7 +147,7 @@ export const adminListOrganizers = createServerFn({ method: "GET" })
       .from("organizers")
       .select(
         `id, name, description, phone, whatsapp, status, is_pro, rating, commission_rate,
-         documents, created_at, verified_at, owner_id,
+         created_at, verified_at, owner_id,
          universities(abbr, name),
          caravans(id, price_fcfa, total_seats, seats_left)`,
       )
@@ -164,8 +164,34 @@ export const adminListOrganizers = createServerFn({ method: "GET" })
         ).data ?? []
       : [];
 
+    // Pièces d'identité : table privée, lisible uniquement avec la clé serveur
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const orgIds = (data ?? []).map((o) => o.id);
+    const { data: docRows } = orgIds.length
+      ? await supabaseAdmin
+          .from("organizer_documents" as never)
+          .select("organizer_id, student_card, id_card")
+          .in("organizer_id", orgIds)
+      : { data: [] };
+    const docs = (docRows ?? []) as {
+      organizer_id: string;
+      student_card: string | null;
+      id_card: string | null;
+    }[];
+    // N'afficher que des photos/PDF (jamais un lien javascript: ou un SVG)
+    const safeDoc = (v: string | null | undefined) =>
+      v && /^data:(image\/(png|jpe?g|webp|gif|bmp|heic|heif)|application\/pdf);base64,/.test(v)
+        ? v
+        : undefined;
+
     return (data ?? []).map((o) => {
       const owner = owners.find((p) => p.id === o.owner_id) ?? null;
+      const doc = docs.find((d) => d.organizer_id === o.id);
+      const documents: Record<string, string> = {};
+      const studentCard = safeDoc(doc?.student_card);
+      const idCard = safeDoc(doc?.id_card);
+      if (studentCard) documents["student_card"] = studentCard;
+      if (idCard) documents["id_card"] = idCard;
       const caravans = o.caravans ?? [];
       return {
         id: o.id,
@@ -174,7 +200,7 @@ export const adminListOrganizers = createServerFn({ method: "GET" })
         isPro: o.is_pro,
         rating: Number(o.rating ?? 0),
         commissionRate: Number(o.commission_rate ?? 0),
-        documents: (o.documents ?? {}) as Record<string, string>,
+        documents,
         createdAt: o.created_at,
         verifiedAt: o.verified_at,
         university: o.universities?.name ?? "—",
