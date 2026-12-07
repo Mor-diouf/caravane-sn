@@ -179,8 +179,10 @@ export const BUS_PRESET_IMAGES = [
 ];
 const fallbackImages = BUS_PRESET_IMAGES;
 
+// fr-FR sépare les milliers par une espace fine (U+202F) que la police
+// Plus Jakarta Sans n'a pas : on la remplace par une espace insécable normale.
 export const formatPrice = (value: number) =>
-  new Intl.NumberFormat("fr-FR").format(value);
+  new Intl.NumberFormat("fr-FR").format(value).replace(/\u202f/g, "\u00a0");
 
 export const seatTone = (seatsLeft: number) =>
   seatsLeft <= 5 ? "critical" : seatsLeft <= 12 ? "warning" : "ok";

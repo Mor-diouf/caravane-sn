@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  ArrowRight,
   CalendarDays,
   Check,
   Clock,
@@ -32,7 +33,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PaymentMark } from "@/components/PaymentMark";
-import { UniversityMark } from "@/components/UniversityMark";
 import { formatPrice, seatTone } from "@/lib/student-shared";
 import { caravanQuery, caravanReviewsQuery, universitiesQuery, profileQuery } from "@/lib/student-queries";
 import { initiateWavePayment } from "@/lib/student.functions";
@@ -377,178 +377,126 @@ function CaravaneDetail() {
     setOpen(true);
   };
 
+  const stopsCount = caravane.stops?.length ?? 0;
+  const headerIcon =
+    "grid size-11 shrink-0 place-items-center rounded-[14px] border border-kb-line bg-kb-ink-2 text-white transition-colors hover:bg-kb-line";
+
   return (
-    <div className="min-h-screen bg-background pb-40">
-      <div className="relative">
-        <img
-          src={caravane.image}
-          alt={`Bus de la caravane ${caravane.from} vers ${caravane.to}`}
-          width={1280}
-          height={800}
-          className="h-72 w-full object-cover sm:h-96 md:h-[450px]"
-        />
-        <div
-          aria-hidden
-          className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-background"
-        />
-        <div className="absolute inset-x-0 top-0 flex items-center justify-between p-4">
-          <Link
-            to="/"
-            aria-label="Retour"
-            className="grid size-10 place-items-center rounded-full border border-white/30 bg-black/25 text-white backdrop-blur-xl"
-          >
+    <div className="min-h-screen bg-[#F3F4F6] pb-44">
+      {/* En-tête style flyer */}
+      <header className="bg-kb-ink text-white">
+        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-4">
+          <Link to="/" aria-label="Retour" className={headerIcon}>
             <ArrowLeft className="size-5" />
           </Link>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label="Partager"
-              onClick={handleShare}
-              className="grid size-10 place-items-center rounded-full border border-white/30 bg-black/25 text-white backdrop-blur-xl transition-all hover:bg-black/40"
-            >
-              <Share2 className="size-5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Favori"
-              aria-pressed={favorite}
-              onClick={() => toggle(caravane.id)}
-              className={cn(
-                "grid size-10 place-items-center rounded-full border border-white/30 bg-black/25 backdrop-blur-xl transition-all hover:bg-black/40",
-                favorite ? "text-danger" : "text-white",
-              )}
-            >
-              <Heart className={cn("size-5", favorite && "fill-current")} />
-            </button>
-          </div>
-        </div>
-        <span
-          className={cn(
-            "absolute bottom-3 left-4 rounded-full border border-white/25 px-3 py-1.5 text-[11px] font-semibold text-primary-foreground backdrop-blur",
-            tone === "critical" && "bg-danger/90",
-            tone === "warning" && "bg-secondary-accent/90 text-text-strong",
-            tone === "ok" && "bg-success/90",
-          )}
-        >
-          {caravane.seatsLeft} places restantes
-        </span>
-      </div>
-
-      <main className="mx-auto -mt-4 max-w-3xl space-y-4 px-5">
-        <section className="relative overflow-hidden rounded-3xl border border-border/60 bg-card p-6 shadow-sm">
-          {/* Ligne de dégradé supérieure */}
-          <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-amber-400 via-primary to-orange-500" />
-          
-          <div className="flex items-start gap-4">
-            {caravane.organizerLogoUrl ? (
-              <img
-                src={caravane.organizerLogoUrl}
-                alt={caravane.organizer}
-                className="size-16 shrink-0 rounded-2xl border border-border/60 bg-white object-contain p-1.5 shadow-sm"
-              />
-            ) : (
-              <UniversityMark abbr={caravane.from} active className="size-16 shrink-0 rounded-2xl shadow-sm" />
+          <div className="min-w-0 flex-1">
+            {university && (
+              <p className="truncate text-[10.5px] font-bold uppercase tracking-[0.08em] text-kb-yellow">
+                {university.name}
+              </p>
             )}
-            <div className="min-w-0 flex-1 pt-0.5">
-              {university && (
-                <p className="flex items-center gap-1.5 truncate text-[11px] font-bold uppercase tracking-wider text-primary mb-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                  {university.name}
-                </p>
-              )}
-              <h1 className="text-2xl font-black leading-tight tracking-tight sm:text-3xl text-foreground">
-                {caravane.from} <span className="text-primary mx-1.5">➔</span> {caravane.to}
-              </h1>
-            </div>
-            <div className="shrink-0 text-right pt-0.5">
-              <p className="text-2xl font-black leading-none text-primary drop-shadow-sm">
-                {formatPrice(caravane.price)}
-              </p>
-              <p className="mt-1.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wide">
-                FCFA / place
-              </p>
-            </div>
+            <h1 className="truncate text-[19px] font-extrabold leading-tight">
+              {caravane.from} → {caravane.to}
+            </h1>
+            <p className="truncate text-[13px] font-semibold text-kb-mute">
+              {caravane.date} · <span className="font-extrabold text-kb-yellow">{caravane.time}</span>
+            </p>
           </div>
+          <button type="button" aria-label="Partager" onClick={handleShare} className={headerIcon}>
+            <Share2 className="size-5" />
+          </button>
+          <button
+            type="button"
+            aria-label={favorite ? "Retirer des favoris" : "Ajouter aux favoris"}
+            aria-pressed={favorite}
+            onClick={() => toggle(caravane.id)}
+            className={cn(headerIcon, favorite && "text-red-400")}
+          >
+            <Heart className={cn("size-5", favorite && "fill-current")} />
+          </button>
+        </div>
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 pb-4">
+          <span
+            className={cn(
+              "rounded-full px-2.5 py-1 text-[11px] font-extrabold",
+              caravane.seatsLeft === 0 && "bg-kb-line text-kb-mute",
+              caravane.seatsLeft > 0 && tone === "ok" && "bg-emerald-100 text-emerald-800",
+              caravane.seatsLeft > 0 && tone === "warning" && "bg-amber-100 text-amber-900",
+              caravane.seatsLeft > 0 && tone === "critical" && "bg-red-100 text-red-800",
+            )}
+          >
+            {caravane.seatsLeft === 0
+              ? "Complet"
+              : `${caravane.seatsLeft} place${caravane.seatsLeft > 1 ? "s" : ""} libre${caravane.seatsLeft > 1 ? "s" : ""}`}
+          </span>
+          {caravane.amenities.map((a) => {
+            const { icon: Icon, label } = amenityMap[a];
+            return (
+              <span
+                key={a}
+                className="inline-flex items-center gap-1 rounded-full border border-kb-line bg-kb-ink-2 px-2.5 py-1 text-[11px] font-bold text-kb-mute"
+              >
+                <Icon className="size-3.5 text-kb-yellow" /> {label}
+              </span>
+            );
+          })}
+        </div>
+      </header>
 
-          <div className="mt-6 flex flex-wrap gap-2.5 border-b border-border/40 pb-6">
-            <span className="flex items-center gap-2 rounded-xl bg-primary/10 border border-primary/20 px-3.5 py-2 text-xs font-bold text-primary shadow-sm">
-              <CalendarDays className="size-4 shrink-0" />
-              <span className="min-w-0 truncate">{caravane.date}</span>
-            </span>
-            <span className="flex items-center gap-2 rounded-xl bg-primary/10 border border-primary/20 px-3.5 py-2 text-xs font-bold text-primary shadow-sm">
-              <Clock className="size-4 shrink-0" />
-              {caravane.time}
-            </span>
-            <span className="flex items-center gap-2 rounded-xl bg-muted/40 border border-border/60 px-3.5 py-2 text-xs font-bold text-muted-foreground shadow-sm">
-              <MapPin className="size-4 shrink-0 opacity-70" />
-              Trajet direct {caravane.stops && caravane.stops.length > 0 ? `+ ${caravane.stops.length} Escale${caravane.stops.length > 1 ? 's' : ''}` : ""}
-            </span>
-          </div>
+      <main className="mx-auto mt-3 max-w-3xl space-y-3 px-4">
+        {/* Itinéraire */}
+        <section aria-label="Itinéraire" className="rounded-[18px] border border-border bg-card p-4">
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-muted-foreground">
+            Itinéraire · trajet direct{stopsCount > 0 ? ` + ${stopsCount} escale${stopsCount > 1 ? "s" : ""}` : ""}
+          </p>
 
-          <div className="mt-6 relative px-2">
-            {/* Ligne verticale de la timeline */}
-            <div className="absolute left-[17px] top-3 bottom-4 w-0.5 bg-border/80" />
-            
-            <ol className="space-y-7 relative">
-              {/* Départ */}
-              <li className="relative pl-10">
-                <span
-                  aria-hidden
-                  className="absolute left-[3px] top-1.5 grid size-3.5 place-items-center rounded-full bg-primary ring-4 ring-card shadow-sm"
-                />
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-extrabold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                    <span className="text-primary">Départ</span> • {caravane.from}
+          <ol className="relative mt-3 space-y-5">
+            <span aria-hidden className="absolute bottom-2 left-[7px] top-2 w-[3px] rounded-full bg-kb-yellow" />
+
+            {/* Départ */}
+            <li className="relative pl-8">
+              <span aria-hidden className="absolute left-0 top-1 size-[17px] rounded-full border-[3px] border-kb-yellow bg-kb-ink" />
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[15px] font-extrabold leading-tight">{caravane.from}</p>
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    {caravane.pickup} · {caravane.time}
                   </p>
-                  <span className="text-xs font-black text-foreground bg-muted/40 border border-border/50 px-2 py-0.5 rounded-md">
-                    {formatPrice(caravane.price)} FCFA
-                  </span>
                 </div>
-                <p className="font-bold text-[15px] leading-snug mt-1 text-foreground">{caravane.pickup}</p>
-              </li>
+                <span className="shrink-0 text-[13px] font-extrabold">{formatPrice(caravane.price)} F</span>
+              </div>
+            </li>
 
-              {/* Escales */}
-              {(caravane.stops || []).map((stop) => (
-                <li key={stop.id} className="relative pl-10">
-                  <span
-                    aria-hidden
-                    className="absolute left-[4px] top-1.5 grid size-3 place-items-center rounded-full bg-amber-400 ring-4 ring-card shadow-sm"
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 flex-wrap">
-                      <p className="text-[11px] font-extrabold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                        <span className="text-amber-500">Escale</span> • {stop.city}
-                      </p>
-                      {stop.time_offset && (
-                        <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 text-[10px] font-black text-amber-600 dark:text-amber-400">
-                          <Clock className="size-3" /> ~{stop.time_offset}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-xs font-black text-foreground bg-muted/40 border border-border/50 px-2 py-0.5 rounded-md">
-                      {formatPrice(stop.price_fcfa)} FCFA
-                    </span>
+            {/* Escales */}
+            {(caravane.stops || []).map((stop) => (
+              <li key={stop.id} className="relative pl-8">
+                <span aria-hidden className="absolute left-[1px] top-1 size-[15px] rounded-full border-[3px] border-kb-yellow bg-white" />
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-extrabold leading-tight">
+                      {stop.city}{" "}
+                      <span className="text-[11px] font-bold text-muted-foreground">escale</span>
+                    </p>
+                    <p className="text-xs font-semibold text-muted-foreground">
+                      {stop.pickup}
+                      {stop.time_offset ? ` · ~${stop.time_offset}` : ""}
+                    </p>
                   </div>
-                  <p className="font-semibold text-[13px] leading-snug mt-1 text-muted-foreground">{stop.pickup}</p>
-                </li>
-              ))}
-
-              {/* Arrivée */}
-              <li className="relative pl-10">
-                <span
-                  aria-hidden
-                  className="absolute left-[3px] top-1.5 grid size-3.5 place-items-center rounded-full bg-slate-300 dark:bg-slate-600 ring-4 ring-card shadow-sm"
-                />
-                <p className="text-[11px] font-extrabold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-                  <span className="text-slate-500 dark:text-slate-400">Arrivée</span> • {caravane.to}
-                </p>
-                <p className="font-bold text-[15px] leading-snug mt-1 text-foreground">{caravane.dropoff}</p>
+                  <span className="shrink-0 text-[13px] font-extrabold">{formatPrice(stop.price_fcfa)} F</span>
+                </div>
               </li>
-            </ol>
-          </div>
+            ))}
+
+            {/* Arrivée */}
+            <li className="relative pl-8">
+              <span aria-hidden className="absolute left-0 top-1 size-[17px] rounded-full border-[3px] border-kb-yellow bg-kb-ink" />
+              <p className="text-[15px] font-extrabold leading-tight">{caravane.to}</p>
+              <p className="text-xs font-semibold text-muted-foreground">{caravane.dropoff || "Arrivée"}</p>
+            </li>
+          </ol>
         </section>
 
-        <section className="flex items-center gap-3 rounded-3xl border border-border/70 bg-card p-4 shadow-ambient">
+        <section className="flex items-center gap-3 rounded-[18px] border border-border bg-card p-3.5">
           <OrganizerLogo
             url={caravane.organizerLogoUrl}
             name={caravane.organizer}
@@ -564,59 +512,40 @@ function CaravaneDetail() {
               </p>
             )}
           </div>
-          <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 text-xs font-black text-amber-700 dark:text-amber-400 shadow-sm">
+          <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-kb-ink px-3 py-1.5 text-xs font-extrabold text-white">
             {avgRating.toFixed(1)}
-            <Star className="size-3.5 fill-amber-400 text-amber-400" />
+            <Star className="size-3.5 fill-kb-yellow text-kb-yellow" />
           </span>
         </section>
 
         {caravane.about && (
-          <section className="rounded-3xl border border-border/70 bg-card p-5 shadow-ambient">
-            <h2 className="text-sm font-bold tracking-tight">À propos de cette caravane</h2>
+          <section className="rounded-[18px] border border-border bg-card p-4">
+            <h2 className="text-sm font-extrabold tracking-tight">À propos de ce départ</h2>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               {caravane.about}
             </p>
 
-            {caravane.amenities.length > 0 && (
-              <>
-                <h3 className="mt-5 text-sm font-bold tracking-tight">Équipements</h3>
-                <ul className="mt-3 grid grid-cols-4 gap-2">
-                  {caravane.amenities.map((a) => {
-                    const { icon: Icon, label } = amenityMap[a];
-                    return (
-                      <li
-                        key={a}
-                        className="flex flex-col items-center gap-2 rounded-2xl bg-muted/60 p-3 text-center"
-                      >
-                        <Icon className="size-5 text-primary-accent" />
-                        <span className="text-[11px] font-medium leading-tight">{label}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
-            )}
           </section>
         )}
         {/* ── Section Avis & Réputation des Étudiants ── */}
-        <section className="rounded-3xl border border-border/70 bg-card p-5 shadow-ambient">
+        <section className="rounded-[18px] border border-border bg-card p-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-extrabold tracking-tight">Avis & Expériences</h2>
+              <h2 className="text-sm font-extrabold tracking-tight">Avis des voyageurs</h2>
               <p className="text-xs text-muted-foreground">
                 {totalReviews > 0
                   ? `${totalReviews} avis vérifié${totalReviews > 1 ? "s" : ""} d'étudiants`
                   : "Nouveau transporteur certifié"}
               </p>
             </div>
-            <div className="flex items-center gap-1 rounded-2xl bg-amber-500/10 px-3 py-1.5 text-amber-600 dark:text-amber-400 font-extrabold text-sm">
-              <Star className="size-4 fill-current" />
+            <div className="flex items-center gap-1 rounded-full bg-kb-ink px-3 py-1.5 text-sm font-extrabold text-white">
+              <Star className="size-4 fill-kb-yellow text-kb-yellow" />
               <span>{avgRating.toFixed(1)} / 5</span>
             </div>
           </div>
 
           {reviews.length === 0 ? (
-            <div className="mt-4 rounded-2xl bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+            <div className="mt-3 rounded-[14px] bg-[#F3F4F6] p-4 text-center text-xs text-muted-foreground">
               <p>Aucun avis publié pour le moment.</p>
               <p className="mt-1 font-medium text-foreground">
                 Soyez parmi les premiers à voyager avec cette caravane et partagez votre expérience !
@@ -625,10 +554,10 @@ function CaravaneDetail() {
           ) : (
             <ul className="mt-4 space-y-3">
               {reviews.map((r) => (
-                <li key={r.id} className="rounded-2xl border border-border/60 bg-muted/20 p-3.5 space-y-2">
+                <li key={r.id} className="space-y-2 rounded-[14px] bg-[#F3F4F6] p-3.5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <div className="grid size-7 place-items-center rounded-full bg-primary/10 text-primary font-bold text-xs">
+                      <div className="grid size-7 place-items-center rounded-full bg-kb-ink text-xs font-extrabold text-kb-yellow">
                         {r.author.charAt(0).toUpperCase()}
                       </div>
                       <span className="text-xs font-bold">{r.author}</span>
@@ -640,7 +569,7 @@ function CaravaneDetail() {
                           className={cn(
                             "size-3",
                             i < r.rating
-                              ? "fill-amber-400 text-amber-400"
+                              ? "fill-kb-yellow text-kb-yellow"
                               : "text-muted-foreground/30"
                           )}
                         />
@@ -667,24 +596,31 @@ function CaravaneDetail() {
         </section>
       </main>
 
-      <div className="fixed inset-x-0 bottom-[64px] z-40 border-t border-border/70 bg-surface-blur px-5 py-4 backdrop-blur-xl pb-safe">
-        <div className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-muted-foreground">
-              Total estimé · {caravane.time}
-            </p>
-            <p className="truncate text-lg font-extrabold">
-              {formatPrice(unitPrice)} <span className="text-xs">FCFA</span>
-            </p>
+      <div className="fixed inset-x-0 bottom-[64px] z-40 border-t border-border bg-card px-4 pb-3 pt-3">
+        <div className="mx-auto max-w-3xl space-y-2">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-muted-foreground">
+                Par place · départ {caravane.time}
+              </p>
+              <p className="text-[22px] font-extrabold leading-tight">
+                {formatPrice(unitPrice)} <span className="text-xs font-bold text-muted-foreground">FCFA</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openPayment}
+              disabled={caravane.seatsLeft === 0}
+              className="flex h-[52px] shrink-0 items-center gap-2 rounded-[14px] bg-kb-yellow px-5 text-[15px] font-extrabold text-kb-ink transition-[filter,transform] hover:brightness-105 active:scale-[0.98] disabled:opacity-50"
+            >
+              {caravane.seatsLeft === 0 ? "Complet" : "Réserver ma place"}
+              {caravane.seatsLeft > 0 && <ArrowRight className="size-[18px]" strokeWidth={2.6} />}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={openPayment}
-            disabled={caravane.seatsLeft === 0}
-            className="shrink-0 rounded-2xl bg-gradient-to-r from-amber-400 via-primary to-orange-500 px-7 py-3.5 text-sm font-black text-black shadow-lg shadow-primary/20 hover:brightness-110 transition-transform active:scale-[0.98] disabled:opacity-60"
-          >
-            {caravane.seatsLeft === 0 ? "Complet" : "Réserver ma place"}
-          </button>
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+            <ShieldCheck className="size-3.5 shrink-0 text-emerald-700" />
+            Paiement Wave sécurisé · billet QR dans « Mes billets »
+          </p>
         </div>
       </div>
 
@@ -709,14 +645,14 @@ function CaravaneDetail() {
             "p-0 border transition-all duration-300 gap-0",
             step === "seats" && isLayoutAvailable
               ? "!fixed !inset-0 !left-0 !top-0 !translate-x-0 !translate-y-0 !transform-none !w-screen !h-screen !h-[100dvh] !max-w-none !rounded-none !border-0 !m-0 !p-0 !bg-[#07090D] !flex !flex-col overflow-hidden z-50 [&>button]:text-white [&>button]:hover:text-amber-400 [&>button]:z-50 [&>button]:top-3.5 [&>button]:right-4"
-              : "sm:max-w-lg w-full max-h-[92vh] bg-card border-border/80 flex flex-col overflow-hidden rounded-3xl"
+              : "sm:max-w-lg w-full max-h-[92vh] bg-card border-border/80 flex flex-col overflow-hidden rounded-3xl [&>button]:text-white [&>button]:z-10"
           )}
         >
           {step === "seats" && isLayoutAvailable ? (
             /* ÉTAPE 1 : SÉLECTION DU SIÈGE (PLEIN ÉCRAN) */
             <div className="flex-1 flex flex-col min-h-0 h-full w-full overflow-hidden bg-[#07090D]">
               {/* Header compact : "zig → dakar" en haut + compteur discret "X/6 sélectionné" */}
-              <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-white/10 bg-[#0B0F17]/90 backdrop-blur-md shrink-0 z-20">
+              <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-white/10 bg-kb-ink shrink-0 z-20">
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
@@ -727,13 +663,13 @@ function CaravaneDetail() {
                     <ArrowLeft className="size-4" />
                   </button>
                   <h2 className="text-base sm:text-lg font-black text-white tracking-tight flex items-center gap-2">
-                    {caravane.from} <span className="text-amber-400">➔</span> {caravane.to}
+                    {caravane.from} <span className="text-kb-yellow">→</span> {caravane.to}
                   </h2>
                 </div>
 
                 {/* Compteur discret : "1/6 sélectionné" */}
                 <div className="flex items-center gap-3 pr-8">
-                  <div className="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+                  <div className="px-3 py-1 rounded-full bg-kb-yellow text-kb-ink text-xs font-extrabold">
                     {selectedSeats.length}/6 sélectionné{selectedSeats.length > 1 ? "s" : ""}
                   </div>
                 </div>
@@ -758,13 +694,13 @@ function CaravaneDetail() {
               </ZoomableBusCanvas>
 
               {/* CTA sticky en bas, désactivé tant qu'aucun siège n'est choisi */}
-              <div className="px-4 sm:px-6 py-3 sm:py-3.5 border-t border-white/10 bg-[#0B0F17]/95 backdrop-blur-md shrink-0 flex items-center justify-between gap-4 z-20">
+              <div className="px-4 sm:px-6 py-3 sm:py-3.5 border-t border-white/10 bg-kb-ink shrink-0 flex items-center justify-between gap-4 z-20">
                 <div className="text-xs sm:text-sm font-semibold text-slate-300">
                   {selectedSeats.length > 0 ? (
                     <span>
                       <strong className="text-white font-black">{selectedSeats.length} place{selectedSeats.length > 1 ? "s" : ""}</strong>
                       <span className="mx-2 text-slate-500">·</span>
-                      <strong className="text-amber-400 font-black">{formatPrice(unitPrice * selectedSeats.length)} FCFA</strong>
+                      <strong className="text-kb-yellow font-black">{formatPrice(unitPrice * selectedSeats.length)} FCFA</strong>
                     </span>
                   ) : (
                     <span className="text-slate-400 text-xs">Veuillez choisir au moins 1 siège</span>
@@ -775,7 +711,7 @@ function CaravaneDetail() {
                   type="button"
                   disabled={selectedSeats.length === 0}
                   onClick={() => setStep("payment")}
-                  className="rounded-2xl bg-gradient-to-r from-amber-400 via-primary to-orange-500 px-6 sm:px-9 py-3 text-xs sm:text-sm font-black text-black shadow-lg shadow-primary/25 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 shrink-0"
+                  className="rounded-[14px] bg-kb-yellow px-6 sm:px-9 py-3 text-xs sm:text-sm font-extrabold text-kb-ink hover:brightness-105 active:scale-[0.98] transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 shrink-0"
                 >
                   <span>Continuer vers le paiement</span>
                   <span>→</span>
@@ -786,37 +722,36 @@ function CaravaneDetail() {
             /* ÉTAPE 2 : RÉCAPITULATIF + PAIEMENT */
             <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
               {/* Header : bouton retour (←) vers l'étape 1 pour changer de siège si besoin */}
-              <div className="relative overflow-hidden bg-card p-6 border-b border-border/60 shrink-0">
-                <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 via-primary to-orange-500" />
+              <div className="relative overflow-hidden bg-kb-ink text-white p-5 pr-12 shrink-0">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-primary/10 border border-primary/20 px-2.5 py-0.5 text-[10px] font-black text-primary uppercase tracking-wider">
+                    <span className="rounded-full bg-kb-yellow px-2.5 py-0.5 text-[10px] font-extrabold text-kb-ink uppercase tracking-wider">
                       Réservation King-Bus
                     </span>
-                    <span className="text-[10px] text-muted-foreground font-medium">• Étape 2 sur 2</span>
+                    <span className="text-[10px] text-kb-mute font-medium">Étape 2 sur 2</span>
                   </div>
                   {isLayoutAvailable && (
                     <button
                       type="button"
                       onClick={() => setStep("seats")}
-                      className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-primary transition-colors bg-muted/50 hover:bg-primary/10 px-3 py-1.5 rounded-full"
+                      className="flex items-center gap-1.5 text-xs font-bold text-white transition-colors bg-kb-ink-2 border border-kb-line hover:bg-kb-line px-3 py-1.5 rounded-full"
                     >
                       <ArrowLeft className="size-3.5" /> Changer de siège
                     </button>
                   )}
                 </div>
-                <h2 className="text-xl font-black tracking-tight text-foreground">
-                  {caravane.from} <span className="text-primary mx-1">➔</span> {caravane.to}
+                <h2 className="text-xl font-extrabold tracking-tight text-white">
+                  {caravane.from} <span className="text-kb-yellow mx-1">→</span> {caravane.to}
                 </h2>
-                <div className="mt-2 text-xs text-muted-foreground flex items-center gap-3 flex-wrap font-medium">
+                <div className="mt-2 text-xs text-kb-mute flex items-center gap-3 flex-wrap font-medium">
                   <span className="flex items-center gap-1"><CalendarDays className="size-3.5 opacity-70" /> {caravane.date}</span>
                   <span className="flex items-center gap-1"><Clock className="size-3.5 opacity-70" /> {caravane.time}</span>
                   <span className="flex items-center gap-1 truncate"><MapPin className="size-3.5 opacity-70" /> {caravane.pickup}</span>
                 </div>
                 {isLayoutAvailable && selectedSeats.length > 0 && (
-                  <div className="mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-primary/5 border border-primary/20 text-xs text-foreground">
-                    <span className="text-muted-foreground font-semibold">Siège(s) choisi(s) :</span>
-                    <span className="font-black text-primary">
+                  <div className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-kb-ink-2 border border-kb-line text-xs text-white">
+                    <span className="text-kb-mute font-semibold">Siège(s) choisi(s) :</span>
+                    <span className="font-extrabold text-kb-yellow">
                       {selectedSeats.map(getSeatLabel).join(", ")}
                     </span>
                   </div>
@@ -862,7 +797,7 @@ function CaravaneDetail() {
                   <div className="rounded-2xl border border-border/70 p-4 bg-card space-y-3 shadow-sm">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <div className="size-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                        <div className="size-8 rounded-xl bg-kb-ink text-kb-yellow flex items-center justify-center">
                           <MapPin className="size-4" />
                         </div>
                         <div>
@@ -883,7 +818,7 @@ function CaravaneDetail() {
                         className={cn(
                           "group flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition-all",
                           selectedStopId === null
-                            ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-sm"
+                            ? "border-kb-ink bg-[#F3F4F6] ring-1 ring-kb-ink"
                             : "border-border/60 bg-card hover:border-border hover:shadow-sm"
                         )}
                       >
@@ -891,10 +826,10 @@ function CaravaneDetail() {
                           <div
                             className={cn(
                               "size-5 rounded-full border-[1.5px] flex items-center justify-center shrink-0 transition-colors",
-                              selectedStopId === null ? "border-primary bg-primary" : "border-muted-foreground/30 group-hover:border-primary/50"
+                              selectedStopId === null ? "border-kb-ink bg-kb-ink" : "border-muted-foreground/30 group-hover:border-kb-ink/50"
                             )}
                           >
-                            {selectedStopId === null && <div className="size-2 rounded-full bg-white" />}
+                            {selectedStopId === null && <div className="size-2 rounded-full bg-kb-yellow" />}
                           </div>
                           <div className="min-w-0">
                             <p className="text-[13px] font-bold text-foreground truncate">
@@ -918,7 +853,7 @@ function CaravaneDetail() {
                             className={cn(
                               "group flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition-all",
                               isSelected
-                                ? "border-primary bg-primary/5 ring-1 ring-primary/20 shadow-sm"
+                                ? "border-kb-ink bg-[#F3F4F6] ring-1 ring-kb-ink"
                                 : "border-border/60 bg-card hover:border-border hover:shadow-sm"
                             )}
                           >
@@ -926,10 +861,10 @@ function CaravaneDetail() {
                               <div
                                 className={cn(
                                   "size-5 rounded-full border-[1.5px] flex items-center justify-center shrink-0 transition-colors",
-                                  isSelected ? "border-primary bg-primary" : "border-muted-foreground/30 group-hover:border-primary/50"
+                                  isSelected ? "border-kb-ink bg-kb-ink" : "border-muted-foreground/30 group-hover:border-kb-ink/50"
                                 )}
                               >
-                                {isSelected && <div className="size-2 rounded-full bg-white" />}
+                                {isSelected && <div className="size-2 rounded-full bg-kb-yellow" />}
                               </div>
                               <div className="min-w-0 space-y-1">
                                 <p className="text-[13px] font-bold text-foreground truncate flex items-center gap-2 flex-wrap">
@@ -945,7 +880,7 @@ function CaravaneDetail() {
                                   {stop.time_offset && (
                                     <>
                                       <span className="w-1 h-1 rounded-full bg-border" />
-                                      <span className="inline-flex items-center gap-1 text-primary-accent font-semibold">
+                                      <span className="inline-flex items-center gap-1 text-amber-800 font-semibold">
                                         <Clock className="size-3" /> ~{stop.time_offset}
                                       </span>
                                     </>
@@ -953,7 +888,7 @@ function CaravaneDetail() {
                                 </div>
                               </div>
                             </div>
-                            <span className="text-[13px] font-black text-primary shrink-0 ml-3">
+                            <span className="text-[13px] font-extrabold text-foreground shrink-0 ml-3">
                               {formatPrice(stop.price_fcfa)} FCFA
                             </span>
                           </label>
@@ -967,7 +902,7 @@ function CaravaneDetail() {
                 <div className="rounded-2xl border border-border/70 p-4 bg-card space-y-3 shadow-sm">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
-                      <div className="size-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                      <div className="size-8 rounded-xl bg-kb-ink text-kb-yellow flex items-center justify-center">
                         <User className="size-4" />
                       </div>
                       <div>
@@ -987,7 +922,7 @@ function CaravaneDetail() {
                       className={cn(
                         "text-xs font-extrabold px-3 py-1.5 rounded-xl border transition-all",
                         forFriend
-                          ? "border-primary bg-primary/10 text-primary"
+                          ? "border-kb-ink bg-kb-ink text-kb-yellow"
                           : "border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"
                       )}
                     >
@@ -1006,7 +941,7 @@ function CaravaneDetail() {
                           placeholder="Ex: Moussa"
                           value={friendFirstName}
                           onChange={(e) => setFriendFirstName(e.target.value)}
-                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-primary"
+                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-kb-yellow"
                         />
                       </div>
                       <div className="space-y-1">
@@ -1018,7 +953,7 @@ function CaravaneDetail() {
                           placeholder="Ex: Sarr"
                           value={friendLastName}
                           onChange={(e) => setFriendLastName(e.target.value)}
-                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-primary"
+                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-kb-yellow"
                         />
                       </div>
                     </div>
@@ -1026,7 +961,7 @@ function CaravaneDetail() {
                 </div>
 
                 {/* Moyen de paiement Wave */}
-                <div className="rounded-2xl border-2 border-primary/50 bg-primary/5 p-4 space-y-3 shadow-sm">
+                <div className="rounded-2xl border border-[#1dc3ec]/50 bg-[#1dc3ec]/5 p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <PaymentMark method="wave" className="h-8" />
@@ -1040,13 +975,13 @@ function CaravaneDetail() {
                         <p className="text-[11px] text-muted-foreground">Génération immédiate du billet QR Code</p>
                       </div>
                     </div>
-                    <div className="size-6 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-black flex items-center justify-center shadow-sm">
+                    <div className="size-6 rounded-full bg-kb-ink text-kb-yellow flex items-center justify-center">
                       <Check className="size-3.5 stroke-[3]" />
                     </div>
                   </div>
 
                   <div className="rounded-xl bg-card/80 p-3 border border-border/70 text-[11px] text-muted-foreground leading-relaxed flex items-start gap-2.5 shadow-xs">
-                    <Info className="size-4 shrink-0 text-primary-accent mt-0.5" />
+                    <Info className="size-4 shrink-0 text-[#0284c7] mt-0.5" />
                     <span>
                       Indiquez le numéro de votre compte Wave pour valider votre réservation en 1 clic et recevoir immédiatement votre e-billet.
                     </span>
@@ -1065,14 +1000,14 @@ function CaravaneDetail() {
                         placeholder="77 123 45 67"
                         value={payerPhone}
                         onChange={(e) => setPayerPhone(e.target.value)}
-                        className="w-full rounded-xl border border-border bg-card pl-20 pr-3 py-2.5 text-sm font-black tracking-wide outline-none focus:ring-2 focus:ring-primary shadow-xs"
+                        className="w-full rounded-xl border border-border bg-card pl-20 pr-3 py-2.5 text-sm font-black tracking-wide outline-none focus:ring-2 focus:ring-kb-yellow shadow-xs"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* Récapitulatif du prix */}
-                <div className="rounded-2xl bg-primary/5 p-5 space-y-3 border border-primary/20 text-[13px]">
+                <div className="rounded-2xl bg-[#F3F4F6] p-4 space-y-3 text-[13px]">
                   <div className="flex justify-between text-muted-foreground font-medium">
                     <span>
                       Billet King-Bus ({seatsCount} place{seatsCount > 1 ? "s" : ""})
@@ -1083,14 +1018,14 @@ function CaravaneDetail() {
                   {isLayoutAvailable && selectedSeats.length > 0 && (
                     <div className="flex justify-between text-muted-foreground font-medium">
                       <span>Siège(s) choisi(s)</span>
-                      <span className="font-bold text-primary">
+                      <span className="font-extrabold text-foreground">
                         {selectedSeats.map(getSeatLabel).join(", ")}
                       </span>
                     </div>
                   )}
-                  <div className="border-t border-primary/20 pt-3 flex items-center justify-between text-sm">
+                  <div className="border-t border-dashed border-border pt-3 flex items-center justify-between text-sm">
                     <span className="font-extrabold text-foreground uppercase tracking-wide">Total à régler</span>
-                    <span className="text-2xl font-black text-primary drop-shadow-sm">
+                    <span className="text-2xl font-extrabold text-foreground">
                       {formatPrice(total)} FCFA
                     </span>
                   </div>
@@ -1105,7 +1040,7 @@ function CaravaneDetail() {
                     (forFriend && (!friendFirstName.trim() || !friendLastName.trim()))
                   }
                   onClick={() => booking.mutate()}
-                  className="w-full rounded-2xl bg-gradient-to-r from-amber-400 via-primary to-orange-500 py-4 text-sm font-black text-black shadow-lg shadow-primary/25 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="w-full rounded-[14px] bg-kb-yellow py-4 text-[15px] font-extrabold text-kb-ink hover:brightness-105 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {booking.isPending ? (
                     <>
