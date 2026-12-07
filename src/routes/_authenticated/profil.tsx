@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BadgeCheck,
-  Bell,
   Bus,
   Camera,
   Check,
@@ -13,13 +12,11 @@ import {
   Loader2,
   LogOut,
   Mail,
-  Megaphone,
   Pencil,
   Phone,
   Route as RouteIcon,
   Settings,
   Shield,
-  Sparkles,
   TicketCheck,
   Trash2,
   Wallet,
@@ -278,31 +275,28 @@ function Profil() {
   if (isLoading) {
     return (
       <div className="grid min-h-screen place-items-center bg-background">
-        <Loader2 className="size-5 animate-spin text-primary-accent" />
+        <Loader2 className="size-5 animate-spin text-kb-ink" />
       </div>
     );
   }
 
   const abbr = university?.abbr ?? "CÉ";
 
+  const iconTile = "grid size-9 shrink-0 place-items-center rounded-[12px] bg-kb-ink text-kb-yellow";
+
   return (
-    <div className="min-h-screen bg-background pb-28">
-      <header className="relative overflow-hidden bg-gradient-primary px-5 pb-20 pt-5 text-primary-foreground">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-primary-foreground/10 blur-2xl"
-        />
-        <div className="relative mx-auto max-w-3xl">
+    <div className="min-h-screen bg-[#F3F4F6] pb-28">
+      {/* En-tête style flyer */}
+      <header className="bg-kb-ink px-4 pb-16 pt-5 text-white">
+        <div className="mx-auto max-w-3xl">
           <div className="flex items-center justify-between">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-primary-foreground/60">
-              Mon profil
-            </p>
+            <h1 className="text-2xl font-extrabold tracking-tight">Mon compte</h1>
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-primary-foreground/15 px-3 py-1.5 text-[12px] font-semibold backdrop-blur transition-colors hover:bg-primary-foreground/25"
+              className="inline-flex h-10 items-center gap-1.5 rounded-[12px] border border-kb-line bg-kb-ink-2 px-3 text-xs font-extrabold transition-colors hover:bg-kb-line"
             >
-              <Pencil className="size-3.5" />
+              <Pencil className="size-3.5 text-kb-yellow" />
               Modifier
             </button>
           </div>
@@ -311,25 +305,25 @@ function Profil() {
             <div className="relative shrink-0">
               <div
                 onClick={() => avatarInputRef.current?.click()}
-                className="group relative cursor-pointer overflow-hidden rounded-3xl"
+                className="group relative cursor-pointer overflow-hidden rounded-[20px] ring-2 ring-kb-yellow"
                 title="Changer la photo de profil"
               >
                 {isUploadingAvatar ? (
-                  <div className="grid size-16 place-items-center rounded-3xl bg-primary-foreground/20 backdrop-blur">
-                    <Loader2 className="size-6 animate-spin text-primary-foreground" />
+                  <div className="grid size-16 place-items-center bg-kb-ink-2">
+                    <Loader2 className="size-6 animate-spin text-kb-yellow" />
                   </div>
                 ) : profile?.avatar_url ? (
                   <img
                     src={profile.avatar_url}
                     alt={profile.full_name || "Avatar"}
-                    className="size-16 rounded-3xl object-cover ring-2 ring-primary-foreground/30 shadow-md transition-opacity group-hover:opacity-85"
+                    className="size-16 object-cover transition-opacity group-hover:opacity-85"
                   />
                 ) : (
-                  <span className="grid size-16 place-items-center rounded-3xl bg-primary-foreground/15 text-xl font-black backdrop-blur transition-colors group-hover:bg-primary-foreground/25">
+                  <span className="grid size-16 place-items-center bg-kb-ink-2 text-xl font-extrabold text-kb-yellow">
                     {initials(profile?.full_name ?? "")}
                   </span>
                 )}
-                <div className="absolute inset-0 flex items-center justify-center rounded-3xl bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
                   <Camera className="size-5 text-white" />
                 </div>
               </div>
@@ -338,7 +332,7 @@ function Profil() {
                 onClick={() => avatarInputRef.current?.click()}
                 title="Changer la photo de profil"
                 aria-label="Changer la photo de profil"
-                className="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-full bg-primary-accent text-white shadow-lifted transition-transform hover:scale-110 active:scale-95"
+                className="absolute -bottom-1.5 -right-1.5 grid size-7 place-items-center rounded-full bg-kb-yellow text-kb-ink transition-transform hover:scale-110 active:scale-95"
               >
                 <Camera className="size-3.5" />
               </button>
@@ -351,14 +345,14 @@ function Profil() {
               />
             </div>
             <div className="min-w-0">
-              <h1 className="flex items-center gap-2 text-[19px] font-extrabold leading-tight tracking-tight">
-                <span className="truncate">{profile?.full_name || "Étudiant"}</span>
-                <BadgeCheck className="size-4 shrink-0 text-secondary-accent" />
-              </h1>
-              <p className="truncate text-[13px] font-medium leading-relaxed text-primary-foreground/75">
+              <p className="flex items-center gap-1.5 text-[19px] font-extrabold leading-tight">
+                <span className="truncate">{profile?.full_name || "Voyageur"}</span>
+                <BadgeCheck className="size-4 shrink-0 text-kb-yellow" />
+              </p>
+              <p className="truncate text-[13px] font-semibold text-kb-mute">
                 {university?.name ?? "Université non renseignée"}
               </p>
-              <p className="truncate text-[11px] leading-relaxed text-primary-foreground/60">
+              <p className="truncate text-[11px] font-semibold text-kb-mute/70">
                 {profile?.student_id || "Numéro étudiant à compléter"}
               </p>
             </div>
@@ -366,19 +360,18 @@ function Profil() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto -mt-10 max-w-3xl space-y-5 px-5">
-        <section className="overflow-hidden rounded-3xl border border-border/70 bg-card shadow-lifted">
-          <div className="flex items-center gap-3 border-b border-border/70 p-4">
+      <main className="relative z-10 mx-auto -mt-10 max-w-3xl space-y-3 px-4">
+        {/* Coordonnées */}
+        <section className="overflow-hidden rounded-[18px] border border-border bg-card">
+          <div className="flex items-center gap-3 border-b border-border p-3.5">
             <UniversityMark abbr={abbr} showAbbr={false} />
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
                 Carte étudiant numérique
               </p>
-              <p className="truncate text-sm font-bold">
-                {profile?.student_id || "—"}
-              </p>
+              <p className="truncate text-sm font-extrabold">{profile?.student_id || "—"}</p>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-[11px] font-bold text-primary-accent">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-extrabold text-emerald-800">
               <Check className="size-3" /> Vérifié
             </span>
           </div>
@@ -387,101 +380,94 @@ function Profil() {
               { icon: Phone, label: "Téléphone", value: profile?.phone || "—" },
               { icon: Mail, label: "Email", value: profile?.email || "—" },
             ].map(({ icon: Icon, label, value }) => (
-              <div key={label} className="flex items-center gap-3 px-4 py-3">
-                <Icon className="size-4 shrink-0 text-primary-accent" />
-                <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-                <dd className="ml-auto min-w-0 truncate text-xs font-semibold">{value}</dd>
+              <div key={label} className="flex items-center gap-3 px-3.5 py-3">
+                <Icon className="size-4 shrink-0 text-muted-foreground" />
+                <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
+                <dd className="ml-auto min-w-0 truncate text-xs font-extrabold">{value}</dd>
               </div>
             ))}
           </dl>
         </section>
 
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {/* Chiffres */}
+        <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {[
             { icon: TicketCheck, label: "Billets", value: bookings.length },
             { icon: Wallet, label: "Places réservées", value: seats },
             { icon: RouteIcon, label: "Destinations", value: destinations },
             { icon: Heart, label: "Favoris", value: favorites.length },
           ].map(({ icon: Icon, label, value }) => (
-            <article
-              key={label}
-              className="rounded-3xl border border-border/70 bg-card p-4 shadow-ambient"
-            >
-              <Icon className="size-4 text-primary-accent" />
-              <p className="mt-2 text-2xl font-extrabold leading-none text-primary-accent">
-                {value}
-              </p>
-              <p className="mt-1 text-[11px] font-medium leading-tight text-muted-foreground">
-                {label}
-              </p>
+            <article key={label} className="flex items-center gap-3 rounded-[18px] border border-border bg-card p-3.5">
+              <span className={iconTile}>
+                <Icon className="size-[18px]" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[22px] font-extrabold leading-none">{value}</span>
+                <span className="mt-1 block truncate text-[11px] font-semibold text-muted-foreground">{label}</span>
+              </span>
             </article>
           ))}
         </section>
 
-        <section className="rounded-3xl bg-gradient-primary p-5 text-primary-foreground shadow-lifted">
-          <div className="flex items-start gap-3">
-            <Sparkles className="mt-0.5 size-5 shrink-0 text-secondary-accent" />
-            <div className="min-w-0">
-              <h2 className="text-sm font-extrabold">Total dépensé en caravanes</h2>
-              <p className="mt-1 text-[26px] font-black leading-none">
-                {formatPrice(spent)} <span className="text-sm font-bold">FCFA</span>
-              </p>
-              <p className="mt-1.5 text-xs text-primary-foreground/75">
-                Cumul de vos réservations payées via mobile money.
-              </p>
-            </div>
-          </div>
+        {/* Total dépensé */}
+        <section className="rounded-[18px] bg-kb-ink p-4 text-white">
+          <p className="text-xs font-bold text-kb-mute">Total dépensé en voyages</p>
+          <p className="mt-1 text-[28px] font-extrabold leading-none text-kb-yellow">
+            {formatPrice(spent)} <span className="text-sm font-bold text-white">FCFA</span>
+          </p>
+          <p className="mt-1.5 text-[11px] font-semibold text-kb-mute">
+            Cumul de vos réservations payées avec Wave.
+          </p>
         </section>
 
-
-        <section className="overflow-hidden rounded-3xl border border-border/70 bg-card shadow-ambient">
+        {/* Liens */}
+        <section className="overflow-hidden rounded-[18px] border border-border bg-card">
           <ul className="divide-y divide-border">
             {links.map(({ icon: Icon, label, to }) => (
               <li key={label}>
-                <Link
-                  to={to}
-                  className="flex w-full items-center gap-3 px-5 py-4 text-sm font-medium transition-colors hover:bg-accent"
-                >
-                  <Icon className="size-4 shrink-0 text-primary-accent" />
-                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                <Link to={to} className="flex w-full items-center gap-3 px-3.5 py-3 transition-colors hover:bg-[#F3F4F6]">
+                  <span className={iconTile}>
+                    <Icon className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-bold">{label}</span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
                 </Link>
               </li>
             ))}
-            {dynamicActions.map(({ icon: Icon, label, hint, to }) => (
-              <li key={label}>
-                {to ? (
-                  <Link
-                    to={to}
-                    className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-accent"
-                  >
-                    <Icon className="size-4 shrink-0 text-primary-accent" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{label}</span>
-                      <span className="block truncate text-[11px] text-muted-foreground">{hint}</span>
-                    </span>
-                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (label === "Devenir organisateur") setOrgModalOpen(true);
-                    }}
-                    className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-accent"
-                  >
-                    <Icon className="size-4 shrink-0 text-primary-accent" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{label}</span>
-                      <span className="block truncate text-[11px] text-muted-foreground">
-                        {hint}
-                      </span>
-                    </span>
-                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                  </button>
-                )}
-              </li>
-            ))}
+            {dynamicActions.map(({ icon: Icon, label, hint, to }) => {
+              const inner = (
+                <>
+                  <span className={iconTile}>
+                    <Icon className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold">{label}</span>
+                    <span className="block truncate text-[11px] font-medium text-muted-foreground">{hint}</span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                </>
+              );
+              const rowClass = "flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[#F3F4F6]";
+              return (
+                <li key={label}>
+                  {to ? (
+                    <Link to={to} className={rowClass}>
+                      {inner}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (label === "Devenir organisateur") setOrgModalOpen(true);
+                      }}
+                      className={rowClass}
+                    >
+                      {inner}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
             <li>
               <button
                 type="button"
@@ -490,17 +476,19 @@ function Profil() {
                   queryClient.clear();
                   navigate({ to: "/" });
                 }}
-                className="flex w-full items-center gap-3 px-5 py-4 text-left text-sm font-semibold text-danger transition-colors hover:bg-accent"
+                className="flex w-full items-center gap-3 px-3.5 py-3 text-left text-sm font-extrabold text-red-700 transition-colors hover:bg-red-50"
               >
-                <LogOut className="size-4 shrink-0" />
+                <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-red-50">
+                  <LogOut className="size-4" />
+                </span>
                 Déconnexion
               </button>
             </li>
           </ul>
         </section>
 
-        <p className="pb-2 text-center text-[11px] text-muted-foreground">
-          Caravane Étudiants — version 2.0.0
+        <p className="pb-2 text-center text-[11px] font-semibold text-muted-foreground">
+          <span className="font-brand font-black italic text-foreground">KING-<span className="text-[#8A6400]">BUS</span></span> — version 2.0.0
         </p>
       </main>
 
@@ -529,14 +517,14 @@ function Profil() {
                       className="size-20 rounded-3xl object-cover border border-border/70 shadow-ambient"
                     />
                   ) : (
-                    <span className="grid size-20 place-items-center rounded-3xl bg-accent text-2xl font-black text-primary-accent border border-border/70">
+                    <span className="grid size-20 place-items-center rounded-3xl bg-kb-ink text-2xl font-extrabold text-kb-yellow">
                       {initials(draft.full_name || "")}
                     </span>
                   )}
                   <button
                     type="button"
                     onClick={() => modalAvatarInputRef.current?.click()}
-                    className="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-full bg-primary-accent text-white shadow-lifted hover:scale-110"
+                    className="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-full bg-kb-yellow text-kb-ink hover:scale-110"
                     title="Changer la photo"
                   >
                     <Camera className="size-3.5" />
@@ -546,7 +534,7 @@ function Profil() {
                   <button
                     type="button"
                     onClick={() => modalAvatarInputRef.current?.click()}
-                    className="text-xs font-semibold text-primary-accent hover:underline"
+                    className="text-xs font-bold text-[#8A6400] hover:underline"
                   >
                     Changer la photo
                   </button>
@@ -588,7 +576,7 @@ function Profil() {
                     type={type}
                     value={draft[key]}
                     onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-                    className="mt-1 w-full rounded-2xl border border-border/70 bg-background px-3 py-2.5 text-sm font-medium focus:border-primary-accent focus:outline-none"
+                    className="mt-1 w-full rounded-2xl border border-border/70 bg-background px-3 py-2.5 text-sm font-medium focus:border-kb-ink focus:outline-none"
                   />
                 </label>
               ))}
@@ -609,8 +597,8 @@ function Profil() {
                           className={cn(
                             "flex w-[70px] flex-col items-center gap-1 rounded-2xl border p-2 transition-all",
                             active
-                              ? "border-primary-accent bg-accent"
-                              : "border-border/70 hover:border-primary-accent/50",
+                              ? "border-kb-ink bg-[#F3F4F6] ring-1 ring-kb-ink"
+                              : "border-border/70 hover:border-kb-ink/50",
                           )}
                         >
                           <UniversityMark abbr={u.abbr} active={active} showAbbr={false} />
@@ -638,7 +626,7 @@ function Profil() {
                   avatar_url: draft.avatar_url,
                 })
               }
-              className="mt-5 w-full rounded-2xl bg-gradient-primary py-3 text-sm font-bold text-primary-foreground shadow-lifted disabled:opacity-70"
+              className="mt-5 w-full rounded-[14px] bg-kb-yellow py-3.5 text-sm font-extrabold text-kb-ink transition-[filter] hover:brightness-105 disabled:opacity-70"
             >
               {save.isPending ? "Enregistrement…" : "Enregistrer"}
             </button>
@@ -673,7 +661,7 @@ function Profil() {
                   value={orgForm.name}
                   onChange={(e) => setOrgForm({ ...orgForm, name: e.target.value })}
                   placeholder="Ex: Amicale des Étudiants"
-                  className="mt-1 w-full rounded-2xl border border-border/70 bg-background px-3 py-2.5 text-sm font-medium focus:border-primary-accent focus:outline-none"
+                  className="mt-1 w-full rounded-2xl border border-border/70 bg-background px-3 py-2.5 text-sm font-medium focus:border-kb-ink focus:outline-none"
                 />
               </label>
 
@@ -684,7 +672,7 @@ function Profil() {
                   value={orgForm.phone}
                   onChange={(e) => setOrgForm({ ...orgForm, phone: e.target.value })}
                   placeholder="Ex: 77 123 45 67"
-                  className="mt-1 w-full rounded-2xl border border-border/70 bg-background px-3 py-2.5 text-sm font-medium focus:border-primary-accent focus:outline-none"
+                  className="mt-1 w-full rounded-2xl border border-border/70 bg-background px-3 py-2.5 text-sm font-medium focus:border-kb-ink focus:outline-none"
                 />
               </label>
 
@@ -699,7 +687,7 @@ function Profil() {
                   className="mt-1 block w-full text-sm text-muted-foreground
                     file:mr-4 file:rounded-xl file:border-0
                     file:bg-accent file:px-4 file:py-2
-                    file:text-sm file:font-semibold file:text-primary-accent
+                    file:text-sm file:font-semibold file:text-kb-ink
                     hover:file:bg-accent/80"
                 />
               </label>
@@ -715,7 +703,7 @@ function Profil() {
                   className="mt-1 block w-full text-sm text-muted-foreground
                     file:mr-4 file:rounded-xl file:border-0
                     file:bg-accent file:px-4 file:py-2
-                    file:text-sm file:font-semibold file:text-primary-accent
+                    file:text-sm file:font-semibold file:text-kb-ink
                     hover:file:bg-accent/80"
                 />
               </label>
@@ -731,7 +719,7 @@ function Profil() {
                 !orgForm.idCard
               }
               onClick={() => orgMutation.mutate()}
-              className="mt-5 w-full rounded-2xl bg-brand py-3 text-sm font-bold text-brand-foreground shadow-lifted disabled:opacity-50"
+              className="mt-5 w-full rounded-[14px] bg-kb-yellow py-3.5 text-sm font-extrabold text-kb-ink transition-[filter] hover:brightness-105 disabled:opacity-50"
             >
               {orgMutation.isPending ? "Envoi en cours..." : "Soumettre la demande"}
             </button>
