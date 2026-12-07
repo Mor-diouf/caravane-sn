@@ -40,6 +40,16 @@ export const getMyAccess = createServerFn({ method: "GET" })
       organizerStatus = organizerStatus || "approved";
     }
 
+    let staffRole: AccessInfo["staffRole"] = null;
+    if (organizerId) {
+      try {
+        const { getStaffAccess } = await import("@/lib/dash.server");
+        staffRole = (await getStaffAccess(supabase, context.userId)).role;
+      } catch {
+        staffRole = null;
+      }
+    }
+
     return {
       userId: context.userId,
       roles,
@@ -51,5 +61,6 @@ export const getMyAccess = createServerFn({ method: "GET" })
       organizerIsPro,
       fullName: profileRes.data?.full_name ?? "",
       email: profileRes.data?.email ?? null,
+      staffRole,
     };
   });

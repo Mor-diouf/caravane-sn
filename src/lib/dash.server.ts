@@ -151,6 +151,50 @@ export async function requireOrganizerId(supabase: Client, userId: string) {
   return orgId;
 }
 
+/**
+ * Rôle de l'utilisateur dans l'équipe de son organisateur.
+ * Administrateur et propriétaire : Direction. Sinon, le rôle de son adhésion.
+ */
+export async function getStaffAccess(supabase: Client, userId: string) {
+  const { roleFromDb } = await import("@/lib/staff-roles");
+  const organizerId = await requireOrganizerId(supabase, userId);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const client = (supabaseAdmin || supabase) as Client;
+
+  if (await isAdmin(client, userId)) return { organizerId, role: "direction" as const };
+
+  const [{ data: org }, { data: member }] = await Promise.all([
+    client.from("organizers").select("owner_id").eq("id", organizerId).maybeSingle(),
+    client
+      .from("organizer_members")
+      .select("role")
+      .eq("organizer_id", organizerId)
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
+  if (org?.owner_id === userId) return { organizerId, role: "direction" as const };
+
+  const role = roleFromDb(member?.role as string | undefined);
+  if (!role) throw new Error("Aucun rôle dans l'équipe King-Bus pour ce compte");
+  return { organizerId, role };
+}
+
+/** Exige une permission ; renvoie l'organisateur et le rôle. */
+export async function requirePermission(
+  supabase: Client,
+  userId: string,
+  permission: import("@/lib/staff-roles").Permission,
+) {
+  const { can, ROLE_LABELS, PERMISSION_LABELS } = await import("@/lib/staff-roles");
+  const access = await getStaffAccess(supabase, userId);
+  if (!can(access.role, permission)) {
+    throw new Error(
+      `Accès refusé : le rôle « ${ROLE_LABELS[access.role]} » ne permet pas de ${PERMISSION_LABELS[permission]}.`,
+    );
+  }
+  return access;
+}
+
 export function monthKey(iso: string) {
   const d = new Date(iso);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;

@@ -93,17 +93,17 @@ const isMissingTable = (error: { code?: string; message?: string } | null) =>
   !!error &&
   (error.code === "42P01" || error.code === "PGRST205" || /bus_templates/.test(error.message ?? ""));
 
-async function context_(ctx: { supabase: any; userId: string }) {
-  const { requireOrganizerId } = await import("@/lib/dash.server");
+async function context_(ctx: { supabase: any; userId: string }, permission: "passengers" | "departures") {
+  const { requirePermission } = await import("@/lib/dash.server");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const organizerId = await requireOrganizerId(ctx.supabase, ctx.userId);
+  const { organizerId } = await requirePermission(ctx.supabase, ctx.userId, permission);
   return { organizerId, client: (supabaseAdmin || ctx.supabase) as any };
 }
 
 export const listBusTemplates = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { organizerId, client } = await context_(context);
+    const { organizerId, client } = await context_(context, "passengers");
     const { data, error } = await client
       .from("bus_templates")
       .select("id, name, capacity, layout, created_at, updated_at")
@@ -120,7 +120,7 @@ export const saveBusTemplate = createServerFn({ method: "POST" })
     z.object({ name: nameSchema, layout: layoutSchema, replace: z.boolean().default(false) }).parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { organizerId, client } = await context_(context);
+    const { organizerId, client } = await context_(context, "departures");
 
     const { data: existingRows, error: listError } = await client
       .from("bus_templates")
@@ -166,7 +166,7 @@ export const deleteBusTemplate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
-    const { organizerId, client } = await context_(context);
+    const { organizerId, client } = await context_(context, "departures");
     const { error } = await client
       .from("bus_templates")
       .delete()
@@ -188,7 +188,7 @@ export const importBusTemplates = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { organizerId, client } = await context_(context);
+    const { organizerId, client } = await context_(context, "departures");
 
     const { data: existingRows, error: listError } = await client
       .from("bus_templates")

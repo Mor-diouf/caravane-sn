@@ -13,6 +13,8 @@ export type AccessInfo = {
   organizerIsPro: boolean;
   fullName: string;
   email: string | null;
+  /** Rôle dans l'équipe King-Bus (null si pas membre). */
+  staffRole: import("@/lib/staff-roles").StaffRole | null;
 };
 
 export const initialsOf = (name: string | null | undefined) =>

@@ -5,9 +5,12 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 export const organizerOverview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { requireOrganizerId, monthKey, monthLabel } = await import("@/lib/dash.server");
+    const { requirePermission, monthKey, monthLabel } = await import("@/lib/dash.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const { organizerId, role } = await requirePermission(supabase, context.userId, "passengers");
+    const { can } = await import("@/lib/staff-roles");
+    // Les recettes ne sont montrées qu'aux rôles qui ont accès à la caisse
+    const seesMoney = can(role, "finance");
 
     const [org, caravans, reviews, payouts] = await Promise.all([
       supabase
@@ -56,10 +59,12 @@ export const organizerOverview = createServerFn({ method: "GET" })
       ? Math.round((published.reduce((a, r) => a + r.rating, 0) / published.length) * 10) / 10
       : 0;
 
+    const money = (v: number) => (seesMoney ? v : 0);
     return {
+      seesMoney,
       organizer: {
         id: organizerId,
-        name: org.data?.name ?? "Mon amicale",
+        name: org.data?.name ?? "KING-BUS",
         status: org.data?.status ?? "pending",
         isPro: Boolean(org.data?.is_pro),
         university: org.data?.universities?.name ?? "—",
@@ -67,9 +72,9 @@ export const organizerOverview = createServerFn({ method: "GET" })
         commissionRate,
       },
       kpis: {
-        revenue,
-        netRevenue: Math.round(revenue * (1 - commissionRate)),
-        commission: Math.round(revenue * commissionRate),
+        revenue: money(revenue),
+        netRevenue: money(Math.round(revenue * (1 - commissionRate))),
+        commission: money(Math.round(revenue * commissionRate)),
         bookings: active.length,
         seatsSold,
         fillRate: seatsTotal ? Math.round((seatsSold / seatsTotal) * 100) : 0,
@@ -78,11 +83,11 @@ export const organizerOverview = createServerFn({ method: "GET" })
         ).length,
         rating,
         reviews: published.length,
-        pendingPayouts: (payouts.data ?? [])
-          .filter((p) => p.status === "requested")
-          .reduce((a, p) => a + p.amount_fcfa, 0),
+        pendingPayouts: money(
+          (payouts.data ?? []).filter((p) => p.status === "requested").reduce((a, p) => a + p.amount_fcfa, 0),
+        ),
       },
-      series,
+      series: series.map((x) => ({ ...x, revenue: money(x.revenue) })),
       caravans: list.map((c) => ({
         id: c.id,
         route: `${c.from_label} → ${c.to_label}`,
@@ -90,9 +95,11 @@ export const organizerOverview = createServerFn({ method: "GET" })
         price: c.price_fcfa,
         capacity: c.total_seats,
         booked: c.total_seats - c.seats_left,
-        revenue: (c.bookings ?? [])
-          .filter((b) => b.status === "confirmed" || b.status === "pending")
-          .reduce((a, b) => a + b.amount_fcfa, 0),
+        revenue: money(
+          (c.bookings ?? [])
+            .filter((b) => b.status === "confirmed" || b.status === "pending")
+            .reduce((a, b) => a + b.amount_fcfa, 0),
+        ),
         status: c.status,
         hidden: c.is_hidden,
         layout: c.layout,
@@ -111,9 +118,9 @@ import {
 export const organizerListCaravans = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "passengers")).organizerId;
     const { data, error } = await supabase
       .from("caravans")
       .select(
@@ -135,9 +142,9 @@ export const duplicateCaravan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((data) => z.object({ id: z.string().uuid() }).parse(data))
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "departures")).organizerId;
     
     // Fetch the caravan to duplicate
     const { data: existing, error: fetchError } = await supabase
@@ -191,9 +198,9 @@ export const organizerCaravanReservedSeats = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ caravanId: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const organizerId = await requireOrganizerId(context.supabase, context.userId);
+    const organizerId = (await requirePermission(context.supabase, context.userId, "departures")).organizerId;
     const client = supabaseAdmin || context.supabase;
     const { data: caravan, error } = await client
       .from("caravans")
@@ -242,10 +249,10 @@ export const organizerSaveCaravan = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "departures")).organizerId;
     const client = supabaseAdmin || supabase;
     const { id, stops, ...fields } = data;
 
@@ -375,10 +382,10 @@ export const organizerSetCaravanStatus = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "departures")).organizerId;
     const client = supabaseAdmin || supabase;
     const patch: Record<string, unknown> = {};
     if (data.status) {
@@ -398,10 +405,10 @@ export const organizerDeleteCaravan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ caravanId: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "departures")).organizerId;
     const client = supabaseAdmin || supabase;
 
     // Check caravan exists and belongs to this organizer
@@ -434,9 +441,9 @@ export const organizerDeleteCaravan = createServerFn({ method: "POST" })
 export const organizerListBookings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "passengers")).organizerId;
 
     const caravans = await supabase
       .from("caravans")
@@ -526,10 +533,10 @@ export const organizerConfirmBookingManual = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "bookings")).organizerId;
     const client = supabaseAdmin || supabase;
 
     // 1. Fetch booking and check organizer ownership
@@ -656,10 +663,10 @@ export const organizerCancelBookingManual = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "bookings")).organizerId;
     const client = supabaseAdmin || supabase;
 
     const { data: booking, error: bError } = await client
@@ -699,10 +706,10 @@ export const organizerDeleteCancelledBooking = createServerFn({ method: "POST" }
       .parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "bookings")).organizerId;
     const client = supabaseAdmin || supabase;
 
     const { data: booking, error: bError } = await client
@@ -743,9 +750,9 @@ export const organizerScanTicket = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ context, data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "scan")).organizerId;
 
     const rawCode = data.code.trim();
     const cleanCode = rawCode.toLowerCase();
@@ -867,9 +874,9 @@ export const organizerScanTicket = createServerFn({ method: "POST" })
 export const organizerPayments = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "finance")).organizerId;
 
     const [org, caravans, payouts] = await Promise.all([
       supabase.from("organizers").select("commission_rate").eq("id", organizerId).maybeSingle(),
@@ -998,9 +1005,9 @@ export const organizerRequestPayout = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const organizerId = await requireOrganizerId(context.supabase, context.userId);
+    const organizerId = (await requirePermission(context.supabase, context.userId, "finance")).organizerId;
 
     // La caravane doit appartenir à cet organisateur
     const { data: caravan } = await supabaseAdmin
@@ -1053,9 +1060,9 @@ export const organizerRequestPayout = createServerFn({ method: "POST" })
 export const organizerHistory = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "passengers")).organizerId;
 
     const [caravans, reviews] = await Promise.all([
       supabase
@@ -1114,9 +1121,9 @@ export const organizerHistory = createServerFn({ method: "GET" })
 export const organizerReputation = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "reviews")).organizerId;
     const { data, error } = await supabase
       .from("reviews")
       .select("id, rating, comment, status, created_at, user_id, caravans(from_label, to_label)")
@@ -1156,9 +1163,9 @@ export const organizerReputation = createServerFn({ method: "GET" })
 export const organizerTeam = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "team")).organizerId;
 
     const [org, members] = await Promise.all([
       supabase.from("organizers").select("owner_id").eq("id", organizerId).maybeSingle(),
@@ -1204,50 +1211,65 @@ export const organizerTeam = createServerFn({ method: "GET" })
     return rows;
   });
 
+/** Ajoute un membre à l'équipe, ou change son rôle s'il en fait déjà partie (Direction uniquement). */
 export const organizerAddMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) =>
     z
       .object({
-        email: z.string().email(),
+        email: z.string().trim().toLowerCase().email(),
         role: z.enum(["manager", "finance", "scanner", "support"]),
       })
       .parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
-    const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const { requirePermission } = await import("@/lib/dash.server");
+    const { organizerId } = await requirePermission(context.supabase, context.userId, "team");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: profile } = await supabaseAdmin
       .from("profiles")
       .select("id")
-      .eq("email", data.email)
+      .ilike("email", data.email)
       .maybeSingle();
-    if (!profile) throw new Error("Aucun compte CaravaneHub avec cet e-mail");
+    if (!profile) {
+      throw new Error("Aucun compte King-Bus avec cet e-mail : la personne doit d'abord créer son compte dans l'application.");
+    }
+    if (profile.id === context.userId) throw new Error("Vous ne pouvez pas changer votre propre rôle.");
 
-    const { error } = await supabase.from("organizer_members").insert({
-      organizer_id: organizerId,
-      user_id: profile.id,
-      role: data.role,
-    } as never);
+    const { data: org } = await supabaseAdmin.from("organizers").select("owner_id").eq("id", organizerId).maybeSingle();
+    if (org?.owner_id === profile.id) throw new Error("Le propriétaire a toujours le rôle Direction.");
+
+    const { error } = await supabaseAdmin.from("organizer_members").upsert(
+      { organizer_id: organizerId, user_id: profile.id, role: data.role } as never,
+      { onConflict: "organizer_id,user_id" },
+    );
     if (error) throw new Error(error.message);
     return { ok: true };
   });
 
+/** Retire un membre de l'équipe (Direction uniquement ; ni soi-même, ni le propriétaire). */
 export const organizerRemoveMember = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d) => z.object({ memberId: z.string().uuid() }).parse(d))
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
-    const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
-    const { error } = await supabase
+    const { requirePermission } = await import("@/lib/dash.server");
+    const { organizerId } = await requirePermission(context.supabase, context.userId, "team");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: member } = await supabaseAdmin
       .from("organizer_members")
-      .delete()
+      .select("id, user_id")
       .eq("id", data.memberId)
-      .eq("organizer_id", organizerId);
+      .eq("organizer_id", organizerId)
+      .maybeSingle();
+    if (!member) throw new Error("Membre introuvable");
+    if (member.user_id === context.userId) throw new Error("Vous ne pouvez pas vous retirer vous-même de l'équipe.");
+
+    const { data: org } = await supabaseAdmin.from("organizers").select("owner_id").eq("id", organizerId).maybeSingle();
+    if (org?.owner_id === member.user_id) throw new Error("Le propriétaire ne peut pas être retiré de l'équipe.");
+
+    const { error } = await supabaseAdmin.from("organizer_members").delete().eq("id", member.id);
     if (error) throw new Error(error.message);
     return { ok: true };
   });
@@ -1255,9 +1277,9 @@ export const organizerRemoveMember = createServerFn({ method: "POST" })
 export const organizerSettings = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "settings")).organizerId;
     const { data, error } = await supabase
       .from("organizers")
       .select("*")
@@ -1285,9 +1307,9 @@ export const organizerUpdateSettings = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ context, data }) => {
-    const { requireOrganizerId } = await import("@/lib/dash.server");
+    const { requirePermission } = await import("@/lib/dash.server");
     const supabase = context.supabase;
-    const organizerId = await requireOrganizerId(supabase, context.userId);
+    const organizerId = (await requirePermission(supabase, context.userId, "settings")).organizerId;
     const { data: row, error } = await supabase
       .from("organizers")
       .update(data as never)
