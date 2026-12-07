@@ -136,6 +136,7 @@ function CaravansPage() {
   const { templates: savedTemplates, saveTemplate } = useSavedBusTemplates();
   const [isSaveModelDialogOpen, setIsSaveModelDialogOpen] = useState(false);
   const [modelNameInput, setModelNameInput] = useState("");
+  const [isSavingModel, setIsSavingModel] = useState(false);
   const [modelSaveToast, setModelSaveToast] = useState<string | null>(null);
 
   const deleteMutation = useMutation({
@@ -1103,18 +1104,25 @@ function CaravansPage() {
               </button>
               <button
                 type="button"
-                disabled={!modelNameInput.trim() || !form.layout}
-                onClick={() => {
-                  if (form.layout) {
-                    const saved = saveTemplate(modelNameInput.trim(), form.layout as BusLayout);
+                disabled={!modelNameInput.trim() || !form.layout || isSavingModel}
+                onClick={async () => {
+                  if (!form.layout || isSavingModel) return;
+                  setIsSavingModel(true);
+                  try {
+                    const saved = await saveTemplate(modelNameInput.trim(), form.layout as BusLayout);
+                    if (!saved) return; // remplacement refusé : on peut changer le nom
                     setIsSaveModelDialogOpen(false);
                     setModelSaveToast(`Modèle "${saved.name}" enregistré ! Vous pouvez le réutiliser directement pour vos autres caravanes.`);
                     setTimeout(() => setModelSaveToast(null), 4000);
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Le modèle n'a pas pu être enregistré");
+                  } finally {
+                    setIsSavingModel(false);
                   }
                 }}
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-black font-black text-xs shadow-lg shadow-amber-500/25 hover:brightness-110 active:scale-95 transition-all disabled:opacity-50"
               >
-                Enregistrer le modèle
+                {isSavingModel ? "Enregistrement…" : "Enregistrer le modèle"}
               </button>
             </div>
           </div>

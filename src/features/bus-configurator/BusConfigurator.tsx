@@ -58,7 +58,8 @@ export const BusConfigurator: React.FC<BusConfiguratorProps> = ({ initialLayout,
     loadLayout,
   } = useBusStudio(initialLayout || 'tata-vip-50');
 
-  const { templates, saveTemplate, deleteTemplate } = useSavedBusTemplates();
+  const { templates, source: templatesSource, saveTemplate, deleteTemplate } = useSavedBusTemplates();
+  const [isSavingTemplate, setIsSavingTemplate] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'editor' | 'preview'>('editor');
   const [activeNav, setActiveNav] = useState<'bus' | 'plans' | 'models' | 'configs' | 'settings'>('bus');
@@ -82,13 +83,36 @@ export const BusConfigurator: React.FC<BusConfiguratorProps> = ({ initialLayout,
     setTimeout(() => setSavedSuccess(false), 3000);
   };
 
-  const handleConfirmSaveTemplate = (e: React.FormEvent) => {
+  const showTemplateToast = (message: string, ms = 3500) => {
+    setTemplateToast(message);
+    setTimeout(() => setTemplateToast(null), ms);
+  };
+
+  const handleConfirmSaveTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingTemplate) return;
     const finalName = templateNameInput.trim() || layout.name || 'Mon Modèle Bus';
-    const saved = saveTemplate(finalName, layout);
-    setIsSaveModalOpen(false);
-    setTemplateToast(`Modèle "${saved.name}" enregistré avec succès !`);
-    setTimeout(() => setTemplateToast(null), 3500);
+    setIsSavingTemplate(true);
+    try {
+      const saved = await saveTemplate(finalName, layout);
+      if (!saved) return; // remplacement refusé : la fenêtre reste ouverte pour changer le nom
+      setIsSaveModalOpen(false);
+      showTemplateToast(`Modèle "${saved.name}" enregistré avec succès !`);
+    } catch (err) {
+      showTemplateToast(err instanceof Error ? err.message : "Le modèle n'a pas pu être enregistré", 5000);
+    } finally {
+      setIsSavingTemplate(false);
+    }
+  };
+
+  const handleDeleteTemplate = async (t: SavedBusTemplate) => {
+    if (!confirm(`Supprimer le modèle "${t.name}" ?`)) return;
+    try {
+      await deleteTemplate(t.id);
+      showTemplateToast(`Modèle "${t.name}" supprimé`, 2500);
+    } catch (err) {
+      showTemplateToast(err instanceof Error ? err.message : "Le modèle n'a pas pu être supprimé", 5000);
+    }
   };
 
   return (
@@ -159,10 +183,10 @@ export const BusConfigurator: React.FC<BusConfiguratorProps> = ({ initialLayout,
                 </button>
                 <button
                   type="submit"
-                  disabled={!templateNameInput.trim()}
+                  disabled={!templateNameInput.trim() || isSavingTemplate}
                   className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-black font-black text-xs shadow-lg shadow-amber-500/25 hover:brightness-110 active:scale-95 transition-all disabled:opacity-50"
                 >
-                  Enregistrer le modèle
+                  {isSavingTemplate ? 'Enregistrement…' : 'Enregistrer le modèle'}
                 </button>
               </div>
             </form>
@@ -331,6 +355,15 @@ export const BusConfigurator: React.FC<BusConfiguratorProps> = ({ initialLayout,
                   <p className="text-xs text-slate-400 mt-1 pl-10.5">
                     Vos configurations sauvegardées et réutilisables en 1 clic lors de la création de vos caravanes.
                   </p>
+                  <p className="text-[11px] mt-1 pl-10.5 font-semibold">
+                    {templatesSource === 'cloud' ? (
+                      <span className="text-emerald-400">✓ Partagés avec toute l'équipe, sur tous vos appareils</span>
+                    ) : templatesSource === 'local' ? (
+                      <span className="text-amber-400">Enregistrés sur cet appareil seulement</span>
+                    ) : (
+                      <span className="text-slate-500">Chargement des modèles…</span>
+                    )}
+                  </p>
                 </div>
 
                 <button
@@ -375,11 +408,7 @@ export const BusConfigurator: React.FC<BusConfiguratorProps> = ({ initialLayout,
                             </span>
                             <button
                               type="button"
-                              onClick={() => {
-                                if (confirm(`Supprimer le modèle "${t.name}" ?`)) {
-                                  deleteTemplate(t.id);
-                                }
-                              }}
+                              onClick={() => void handleDeleteTemplate(t)}
                               className="size-7 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 flex items-center justify-center transition-colors"
                               title="Supprimer ce modèle"
                             >
