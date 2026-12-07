@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { DepartRow } from "@/components/DepartRow";
 import { KingBusWordmark } from "@/components/KingBusWordmark";
-import { BusConfigurator } from "@/features/bus-configurator";
 import {
   caravansQuery,
   profileQuery,
@@ -122,12 +121,6 @@ function Index() {
   const [direction, setDirection] = useState<Direction>("all");
   const [day, setDay] = useState<string>("all");
   const { favorites, toggle } = useStudentFavorites();
-  const [showBusStudio, setShowBusStudio] = useState(() => {
-    if (typeof window !== "undefined") {
-      return new URLSearchParams(window.location.search).get("studio") === "true";
-    }
-    return false;
-  });
 
   const days = useMemo(
     () => Array.from(new Set(caravanes.map(dayKey))).sort(),
@@ -147,12 +140,6 @@ function Index() {
 
   const firstName = profile?.full_name?.trim().split(/\s+/)[0];
   const [fromCity, toCity] = direction === "zig-dkr" ? ["Ziguinchor", "Dakar"] : ["Dakar", "Ziguinchor"];
-
-  if (showBusStudio) {
-    return (
-      <BusConfigurator onClose={() => setShowBusStudio(false)} />
-    );
-  }
 
   const headerButton =
     "inline-flex h-11 items-center gap-1.5 rounded-[14px] border border-kb-line bg-kb-ink-2 px-3 text-xs font-extrabold text-white transition-colors hover:bg-kb-line";
@@ -191,15 +178,14 @@ function Index() {
               )}
 
               {canAccessKingBus && (
-                <button
-                  type="button"
-                  onClick={() => setShowBusStudio(true)}
-                  className={cn(headerButton, "hidden sm:inline-flex cursor-pointer")}
-                  title="Tester le Studio de configuration de bus"
+                <Link
+                  to="/organizer/studio"
+                  className={cn(headerButton, "hidden sm:inline-flex")}
+                  title="Dessiner les plans de bus"
                 >
                   <Armchair className="size-4 text-kb-yellow" />
                   <span>Studio Bus</span>
-                </button>
+                </Link>
               )}
 
               {user ? (
@@ -413,18 +399,6 @@ function Index() {
         </section>
 
       </main>
-
-      {/* Accès rapide au Studio de configuration (équipe King-Bus) */}
-      {canAccessKingBus && (
-        <button
-          type="button"
-          onClick={() => setShowBusStudio(true)}
-          className="fixed bottom-24 right-4 z-40 flex items-center gap-2 rounded-full bg-kb-ink px-4 py-2.5 text-xs font-extrabold text-white shadow-2xl ring-2 ring-kb-yellow transition-transform hover:scale-105 active:scale-95 cursor-pointer"
-        >
-          <Armchair className="size-4 text-kb-yellow" />
-          <span>Studio KING-BUS</span>
-        </button>
-      )}
 
     </div>
   );

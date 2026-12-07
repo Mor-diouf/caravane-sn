@@ -43,6 +43,7 @@ import { Route as AuthenticatedOrganizerReportsRouteImport } from './routes/_aut
 import { Route as AuthenticatedOrganizerReputationRouteImport } from './routes/_authenticated/organizer.reputation'
 import { Route as AuthenticatedOrganizerScannerRouteImport } from './routes/_authenticated/organizer.scanner'
 import { Route as AuthenticatedOrganizerSettingsRouteImport } from './routes/_authenticated/organizer.settings'
+import { Route as AuthenticatedOrganizerStudioRouteImport } from './routes/_authenticated/organizer.studio'
 import { Route as AuthenticatedOrganizerSubscriptionRouteImport } from './routes/_authenticated/organizer.subscription'
 import { Route as AuthenticatedOrganizerTeamRouteImport } from './routes/_authenticated/organizer.team'
 
@@ -236,6 +237,12 @@ const AuthenticatedOrganizerSettingsRoute =
     path: '/settings',
     getParentRoute: () => AuthenticatedOrganizerRoute,
   } as any)
+const AuthenticatedOrganizerStudioRoute =
+  AuthenticatedOrganizerStudioRouteImport.update({
+    id: '/studio',
+    path: '/studio',
+    getParentRoute: () => AuthenticatedOrganizerRoute,
+  } as any)
 const AuthenticatedOrganizerSubscriptionRoute =
   AuthenticatedOrganizerSubscriptionRouteImport.update({
     id: '/subscription',
@@ -281,6 +288,7 @@ export interface FileRoutesByFullPath {
   '/organizer/reputation': typeof AuthenticatedOrganizerReputationRoute
   '/organizer/scanner': typeof AuthenticatedOrganizerScannerRoute
   '/organizer/settings': typeof AuthenticatedOrganizerSettingsRoute
+  '/organizer/studio': typeof AuthenticatedOrganizerStudioRoute
   '/organizer/subscription': typeof AuthenticatedOrganizerSubscriptionRoute
   '/organizer/team': typeof AuthenticatedOrganizerTeamRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
@@ -316,6 +324,7 @@ export interface FileRoutesByTo {
   '/organizer/reputation': typeof AuthenticatedOrganizerReputationRoute
   '/organizer/scanner': typeof AuthenticatedOrganizerScannerRoute
   '/organizer/settings': typeof AuthenticatedOrganizerSettingsRoute
+  '/organizer/studio': typeof AuthenticatedOrganizerStudioRoute
   '/organizer/subscription': typeof AuthenticatedOrganizerSubscriptionRoute
   '/organizer/team': typeof AuthenticatedOrganizerTeamRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
@@ -355,6 +364,7 @@ export interface FileRoutesById {
   '/_authenticated/organizer/reputation': typeof AuthenticatedOrganizerReputationRoute
   '/_authenticated/organizer/scanner': typeof AuthenticatedOrganizerScannerRoute
   '/_authenticated/organizer/settings': typeof AuthenticatedOrganizerSettingsRoute
+  '/_authenticated/organizer/studio': typeof AuthenticatedOrganizerStudioRoute
   '/_authenticated/organizer/subscription': typeof AuthenticatedOrganizerSubscriptionRoute
   '/_authenticated/organizer/team': typeof AuthenticatedOrganizerTeamRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
@@ -394,6 +404,7 @@ export interface FileRouteTypes {
     | '/organizer/reputation'
     | '/organizer/scanner'
     | '/organizer/settings'
+    | '/organizer/studio'
     | '/organizer/subscription'
     | '/organizer/team'
     | '/admin/'
@@ -429,6 +440,7 @@ export interface FileRouteTypes {
     | '/organizer/reputation'
     | '/organizer/scanner'
     | '/organizer/settings'
+    | '/organizer/studio'
     | '/organizer/subscription'
     | '/organizer/team'
     | '/admin'
@@ -467,6 +479,7 @@ export interface FileRouteTypes {
     | '/_authenticated/organizer/reputation'
     | '/_authenticated/organizer/scanner'
     | '/_authenticated/organizer/settings'
+    | '/_authenticated/organizer/studio'
     | '/_authenticated/organizer/subscription'
     | '/_authenticated/organizer/team'
     | '/_authenticated/admin/'
@@ -722,6 +735,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOrganizerSettingsRouteImport
       parentRoute: typeof AuthenticatedOrganizerRoute
     }
+    '/_authenticated/organizer/studio': {
+      id: '/_authenticated/organizer/studio'
+      path: '/studio'
+      fullPath: '/organizer/studio'
+      preLoaderRoute: typeof AuthenticatedOrganizerStudioRouteImport
+      parentRoute: typeof AuthenticatedOrganizerRoute
+    }
     '/_authenticated/organizer/subscription': {
       id: '/_authenticated/organizer/subscription'
       path: '/subscription'
@@ -781,6 +801,7 @@ interface AuthenticatedOrganizerRouteChildren {
   AuthenticatedOrganizerReputationRoute: typeof AuthenticatedOrganizerReputationRoute
   AuthenticatedOrganizerScannerRoute: typeof AuthenticatedOrganizerScannerRoute
   AuthenticatedOrganizerSettingsRoute: typeof AuthenticatedOrganizerSettingsRoute
+  AuthenticatedOrganizerStudioRoute: typeof AuthenticatedOrganizerStudioRoute
   AuthenticatedOrganizerSubscriptionRoute: typeof AuthenticatedOrganizerSubscriptionRoute
   AuthenticatedOrganizerTeamRoute: typeof AuthenticatedOrganizerTeamRoute
   AuthenticatedOrganizerIndexRoute: typeof AuthenticatedOrganizerIndexRoute
@@ -803,6 +824,7 @@ const AuthenticatedOrganizerRouteChildren: AuthenticatedOrganizerRouteChildren =
       AuthenticatedOrganizerReputationRoute,
     AuthenticatedOrganizerScannerRoute: AuthenticatedOrganizerScannerRoute,
     AuthenticatedOrganizerSettingsRoute: AuthenticatedOrganizerSettingsRoute,
+    AuthenticatedOrganizerStudioRoute: AuthenticatedOrganizerStudioRoute,
     AuthenticatedOrganizerSubscriptionRoute:
       AuthenticatedOrganizerSubscriptionRoute,
     AuthenticatedOrganizerTeamRoute: AuthenticatedOrganizerTeamRoute,

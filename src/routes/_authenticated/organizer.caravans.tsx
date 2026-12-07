@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -39,7 +39,14 @@ import { fcfa, pct } from "@/lib/organizer";
 import { cn } from "@/lib/utils";
 import { exportPassengerManifestPdf } from "@/lib/pdf-export";
 import { type IntermediateStop, findStopForBoarding } from "@/lib/student-shared";
-import { BusConfigurator, type BusLayout, useSavedBusTemplates, BUS_PRESETS } from "@/features/bus-configurator";
+import type { BusLayout } from "@/features/bus-configurator/types";
+import { useSavedBusTemplates } from "@/features/bus-configurator/savedTemplates";
+import { BUS_PRESETS } from "@/features/bus-configurator/presets";
+
+// Le Studio n'est téléchargé qu'au moment où on l'ouvre
+const BusConfigurator = lazy(() =>
+  import("@/features/bus-configurator/BusConfigurator").then((m) => ({ default: m.BusConfigurator })),
+);
 
 export const Route = createFileRoute("/_authenticated/organizer/caravans")({
   head: () => ({
@@ -1045,6 +1052,13 @@ function CaravansPage() {
         >
           <DialogTitle className="sr-only">Studio KING-BUS : plan du bus</DialogTitle>
           {isConfiguringBus && (
+            <Suspense
+              fallback={
+                <div className="grid h-full place-items-center bg-kb-ink text-sm font-bold text-white">
+                  Ouverture du Studio…
+                </div>
+              }
+            >
             <BusConfigurator
               initialLayout={form.layout as BusLayout}
               lockedSeatIds={reservedSeats?.seatIds ?? []}
@@ -1055,6 +1069,7 @@ function CaravansPage() {
                 toast.success(`Plan appliqué (${layout.seats.length} places). Enregistrez le voyage pour le valider.`);
               }}
             />
+            </Suspense>
           )}
         </DialogContent>
       </Dialog>

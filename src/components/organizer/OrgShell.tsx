@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import {
+  Armchair,
   BarChart3,
   Bell,
   Bus,
@@ -72,6 +73,7 @@ const navGroups: Array<{ title: string; items: NavItem[] }> = [
   {
     title: "Configuration",
     items: [
+      { label: "Studio Bus (plans & modèles)", icon: Armchair, to: "/organizer/studio" },
       { label: "Paramètres Agence", icon: Settings, to: "/organizer/settings" },
     ],
   },
