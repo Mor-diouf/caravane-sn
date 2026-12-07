@@ -215,12 +215,14 @@ export const organizerSaveCaravan = createServerFn({ method: "POST" })
     const encodedAbout = stops && stops.length > 0 ? embedStopsInAbout(rawAbout, stops) : rawAbout;
 
     if (id) {
-      const { data: existing } = await client
+      const { data: existing, error: existingError } = await client
         .from("caravans")
-        .select("status")
+        .select("status, layout, total_seats, seats_left")
         .eq("id", id)
         .eq("organizer_id", organizerId)
         .maybeSingle();
+      if (existingError) throw new Error(existingError.message);
+      if (!existing) throw new Error("Caravane introuvable");
 
       let targetStatus = fields.status;
       if (!targetStatus) {
@@ -233,8 +235,47 @@ export const organizerSaveCaravan = createServerFn({ method: "POST" })
         payment_link: fields.payment_link === "" ? null : fields.payment_link,
         status: targetStatus,
       };
-      if (fields.layout && (fields.layout as any).seats) {
-        updateData['total_seats'] = (fields.layout as any).seats.length;
+
+      // Plan des sièges : les sièges déjà réservés gardent leur identifiant et leur numéro
+      if (fields.layout && Array.isArray((fields.layout as any).seats)) {
+        const { reconcileSeatIds, reservedSeatsBroken } = await import("@/lib/seat-layout");
+        const oldLayout = (existing as any).layout;
+        const newLayout = reconcileSeatIds(oldLayout, fields.layout as any);
+
+        const { data: activeBookings, error: bookingsError } = await client
+          .from("bookings")
+          .select("status, created_at, selected_seats")
+          .eq("caravan_id", id)
+          .in("status", ["pending", "confirmed"]);
+        if (bookingsError) throw new Error(bookingsError.message);
+
+        // Même règle que l'affichage des sièges : confirmée, ou en attente depuis moins de 4 h
+        const fourHoursAgo = Date.now() - 4 * 60 * 60 * 1000;
+        const reservedIds = (activeBookings ?? []).flatMap((b: any) =>
+          b.status === "confirmed" || new Date(b.created_at).getTime() > fourHoursAgo
+            ? ((b.selected_seats as string[] | null) ?? [])
+            : [],
+        );
+
+        const broken = reservedSeatsBroken(oldLayout, newLayout, reservedIds);
+        if (broken.length > 0) {
+          const list = broken.join(", ");
+          throw new Error(
+            broken.length === 1
+              ? `Le siège N° ${list} est déjà réservé : il doit rester dans le plan avec le même numéro.`
+              : `Les sièges N° ${list} sont déjà réservés : ils doivent rester dans le plan avec les mêmes numéros.`,
+          );
+        }
+
+        updateData['layout'] = newLayout;
+        updateData['total_seats'] = (newLayout as any).seats.length;
+      }
+
+      // Nombre de places modifié : les places déjà vendues restent vendues
+      const newTotal = updateData['total_seats'] as number | undefined;
+      if (typeof newTotal === "number" && newTotal !== existing.total_seats) {
+        const { seatsLeftAfterResize } = await import("@/lib/seat-layout");
+        updateData['seats_left'] = seatsLeftAfterResize(existing, newTotal);
       }
       if (stops !== undefined) {
         updateData['stops'] = stops;
@@ -469,7 +510,7 @@ export const organizerConfirmBookingManual = createServerFn({ method: "POST" })
     // 1. Fetch booking and check organizer ownership
     const { data: booking, error: bError } = await client
       .from("bookings")
-      .select("id, caravan_id, user_id, amount_fcfa, seats, selected_seats, status, reference, passenger_name, payer_phone, caravans(id, organizer_id, from_label, to_label, organizers(commission_rate))")
+      .select("id, caravan_id, user_id, amount_fcfa, seats, selected_seats, status, reference, passenger_name, payer_phone, caravans(id, organizer_id, from_label, to_label, layout, organizers(commission_rate))")
       .eq("id", data.bookingId)
       .maybeSingle();
 
@@ -540,8 +581,10 @@ export const organizerConfirmBookingManual = createServerFn({ method: "POST" })
         return `kb-${Math.random().toString(36).substring(2, 10)}-${Date.now().toString(36)}`;
       };
 
+      // Le billet porte le numéro affiché du siège (« 12 »), pas son identifiant interne
+      const { seatNumbersFor } = await import("@/lib/seat-layout");
       const ticketsToInsert = (booking.selected_seats && booking.selected_seats.length === booking.seats)
-        ? booking.selected_seats.map((seatNumber: string) => ({
+        ? seatNumbersFor((caravan as any).layout, booking.selected_seats).map((seatNumber: string) => ({
             booking_id: booking.id,
             seat_number: seatNumber,
             qr_code: generateQrCode(),

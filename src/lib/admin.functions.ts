@@ -546,7 +546,29 @@ export const adminUpdateCaravan = createServerFn({ method: "POST" })
     if (data.to_label) patch["to_label"] = data.to_label;
     if (data.departure_at) patch["departure_at"] = data.departure_at;
     if (data.price_fcfa !== undefined) patch["price_fcfa"] = data.price_fcfa;
-    if (data.total_seats !== undefined) patch["total_seats"] = data.total_seats;
+    if (data.total_seats !== undefined) {
+      // Les places déjà vendues restent vendues : on recalcule les places restantes
+      const { data: current, error: currentError } = await context.supabase
+        .from("caravans")
+        .select("total_seats, seats_left, layout")
+        .eq("id", data.caravanId)
+        .maybeSingle();
+      if (currentError) throw new Error(currentError.message);
+      if (!current) throw new Error("Caravane introuvable");
+      const planSeats = Array.isArray((current as any).layout?.seats)
+        ? (current as any).layout.seats.length
+        : 0;
+      if (data.total_seats !== current.total_seats) {
+        if (planSeats > 0 && data.total_seats !== planSeats) {
+          throw new Error(
+            `Ce voyage a un plan de ${planSeats} sièges : modifiez le plan pour changer le nombre de places.`,
+          );
+        }
+        const { seatsLeftAfterResize } = await import("@/lib/seat-layout");
+        patch["total_seats"] = data.total_seats;
+        patch["seats_left"] = seatsLeftAfterResize(current, data.total_seats);
+      }
+    }
 
     const { error } = await context.supabase
       .from("caravans")
