@@ -375,6 +375,7 @@ function CaravaneDetail() {
   };
 
   const stopsCount = caravane.stops?.length ?? 0;
+  const showSeatStep = step === "seats" && isLayoutAvailable;
   const headerIcon =
     "grid size-11 shrink-0 place-items-center rounded-[14px] border border-kb-line bg-kb-ink-2 text-white transition-colors hover:bg-kb-line";
 
@@ -659,56 +660,42 @@ function CaravaneDetail() {
       </div>
 
       <Dialog open={open} onOpenChange={(val) => { if (!val) setOpen(false); }}>
-        <DialogContent 
-          style={step === "seats" && isLayoutAvailable ? {
-            position: 'fixed',
-            inset: 0,
-            left: 0,
-            top: 0,
-            right: 0,
-            bottom: 0,
-            transform: 'none',
-            width: '100vw',
-            height: '100dvh',
-            maxWidth: 'none',
-            margin: 0,
-            padding: 0,
-            zIndex: 50,
-          } : undefined}
-          className={cn(
-            "p-0 border transition-all duration-300 gap-0",
-            step === "seats" && isLayoutAvailable
-              ? "!fixed !inset-0 !left-0 !top-0 !translate-x-0 !translate-y-0 !transform-none !w-screen !h-screen !h-[100dvh] !max-w-none !rounded-none !border-0 !m-0 !p-0 !bg-[#F3F4F6] !flex !flex-col overflow-hidden z-50 [&>button]:text-white [&>button]:hover:text-amber-400 [&>button]:z-50 [&>button]:top-3.5 [&>button]:right-4"
-              : "sm:max-w-lg w-full max-h-[92vh] bg-card border-border/80 flex flex-col overflow-hidden rounded-3xl [&>button]:text-white [&>button]:z-10"
-          )}
+        <DialogContent
+          aria-describedby={undefined}
+          className="!fixed !inset-0 !left-0 !top-0 !translate-x-0 !translate-y-0 !w-auto !h-auto !max-w-none !max-h-none !rounded-none !border-0 !p-0 !gap-0 !flex !flex-col overflow-hidden bg-[#F3F4F6] data-[state=open]:!zoom-in-100 data-[state=closed]:!zoom-out-100 data-[state=open]:slide-in-from-bottom-6 data-[state=closed]:slide-out-to-bottom-6 [&>button]:hidden"
         >
-          {step === "seats" && isLayoutAvailable ? (
+          {/* En-tête commun aux deux étapes */}
+          <div className="flex shrink-0 items-center gap-3 bg-kb-ink px-4 py-3 text-white">
+            <button
+              type="button"
+              aria-label={showSeatStep || !isLayoutAvailable ? "Fermer" : "Revenir au choix des sièges"}
+              onClick={() => (showSeatStep || !isLayoutAvailable ? setOpen(false) : setStep("seats"))}
+              className="grid size-10 shrink-0 place-items-center rounded-[12px] border border-kb-line bg-kb-ink-2 transition-colors hover:bg-kb-line"
+            >
+              <ArrowLeft className="size-5" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <DialogTitle className="truncate text-base font-extrabold leading-tight text-white">
+                {caravane.from} <span className="text-kb-yellow">→</span> {caravane.to}
+              </DialogTitle>
+              <p className="truncate text-xs font-semibold text-kb-mute">
+                {isLayoutAvailable
+                  ? showSeatStep
+                    ? "Étape 1 sur 2 · Choisissez vos sièges"
+                    : "Étape 2 sur 2 · Montée et paiement"
+                  : "Montée et paiement"}
+              </p>
+            </div>
+            {showSeatStep && (
+              <span className="shrink-0 rounded-full bg-kb-yellow px-3 py-1 text-xs font-extrabold text-kb-ink">
+                {selectedSeats.length}/6
+              </span>
+            )}
+          </div>
+
+          {showSeatStep ? (
             /* ÉTAPE 1 : SÉLECTION DU SIÈGE (PLEIN ÉCRAN) */
             <div className="flex-1 flex flex-col min-h-0 h-full w-full overflow-hidden bg-[#F3F4F6]">
-              {/* Header compact : "zig → dakar" en haut + compteur discret "X/6 sélectionné" */}
-              <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-white/10 bg-kb-ink shrink-0 z-20">
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setOpen(false)}
-                    className="size-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
-                    title="Fermer"
-                  >
-                    <ArrowLeft className="size-4" />
-                  </button>
-                  <h2 className="text-base sm:text-lg font-black text-white tracking-tight flex items-center gap-2">
-                    {caravane.from} <span className="text-kb-yellow">→</span> {caravane.to}
-                  </h2>
-                </div>
-
-                {/* Compteur discret : "1/6 sélectionné" */}
-                <div className="flex items-center gap-3 pr-8">
-                  <div className="px-3 py-1 rounded-full bg-kb-yellow text-kb-ink text-xs font-extrabold">
-                    {selectedSeats.length}/6 sélectionné{selectedSeats.length > 1 ? "s" : ""}
-                  </div>
-                </div>
-              </div>
-
               {/* Le plan du bus en grand avec scroll vertical fluide et zoom */}
               <ZoomableBusCanvas layout={caravane.layout}>
                 <PassengerSeatMap
@@ -726,72 +713,64 @@ function CaravaneDetail() {
                 />
               </ZoomableBusCanvas>
 
-              {/* CTA sticky en bas, désactivé tant qu'aucun siège n'est choisi */}
-              <div className="px-4 sm:px-6 py-3 sm:py-3.5 border-t border-white/10 bg-kb-ink shrink-0 flex items-center justify-between gap-4 z-20">
-                <div className="text-xs sm:text-sm font-semibold text-slate-300">
-                  {selectedSeats.length > 0 ? (
-                    <span>
-                      <strong className="text-white font-black">{selectedSeats.length} place{selectedSeats.length > 1 ? "s" : ""}</strong>
-                      <span className="mx-2 text-slate-500">·</span>
-                      <strong className="text-kb-yellow font-black">{formatPrice(unitPrice * selectedSeats.length)} FCFA</strong>
-                    </span>
-                  ) : (
-                    <span className="text-slate-400 text-xs">Veuillez choisir au moins 1 siège</span>
-                  )}
+              {/* Barre d'action */}
+              <div className="shrink-0 border-t border-border bg-card px-4 py-3">
+                <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    {selectedSeats.length > 0 ? (
+                      <>
+                        <p className="truncate text-xs font-bold text-muted-foreground">
+                          Siège{selectedSeats.length > 1 ? "s" : ""} {selectedSeats.map(getSeatLabel).join(", ")}
+                        </p>
+                        <p className="text-[22px] font-extrabold leading-tight">
+                          {formatPrice(unitPrice * selectedSeats.length)} <span className="text-xs font-bold text-muted-foreground">FCFA</span>
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-sm font-bold text-muted-foreground">Touchez un siège libre</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={selectedSeats.length === 0}
+                    onClick={() => setStep("payment")}
+                    className="flex h-[52px] shrink-0 items-center gap-2 rounded-[14px] bg-kb-yellow px-5 text-[15px] font-extrabold text-kb-ink transition-[filter,transform] hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Continuer
+                    <ArrowRight className="size-[18px]" strokeWidth={2.6} />
+                  </button>
                 </div>
-
-                <button
-                  type="button"
-                  disabled={selectedSeats.length === 0}
-                  onClick={() => setStep("payment")}
-                  className="rounded-[14px] bg-kb-yellow px-6 sm:px-9 py-3 text-xs sm:text-sm font-extrabold text-kb-ink hover:brightness-105 active:scale-[0.98] transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 shrink-0"
-                >
-                  <span>Continuer vers le paiement</span>
-                  <span>→</span>
-                </button>
               </div>
             </div>
           ) : (
             /* ÉTAPE 2 : RÉCAPITULATIF + PAIEMENT */
-            <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
-              {/* Header : bouton retour (←) vers l'étape 1 pour changer de siège si besoin */}
-              <div className="relative overflow-hidden bg-kb-ink text-white p-5 pr-12 shrink-0">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-kb-yellow px-2.5 py-0.5 text-[10px] font-extrabold text-kb-ink uppercase tracking-wider">
-                      Réservation King-Bus
-                    </span>
-                    <span className="text-[10px] text-kb-mute font-medium">Étape 2 sur 2</span>
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="mx-auto max-w-lg space-y-3 p-4">
+                {/* Résumé du voyage */}
+                <div className="rounded-2xl border border-border/70 bg-card p-4">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-muted-foreground">
+                    <span className="flex items-center gap-1"><CalendarDays className="size-3.5" /> {caravane.date}</span>
+                    <span className="flex items-center gap-1 font-extrabold text-foreground"><Clock className="size-3.5" /> {caravane.time}</span>
+                    <span className="flex min-w-0 items-center gap-1 truncate"><MapPin className="size-3.5" /> {caravane.pickup}</span>
                   </div>
-                  {isLayoutAvailable && (
-                    <button
-                      type="button"
-                      onClick={() => setStep("seats")}
-                      className="flex items-center gap-1.5 text-xs font-bold text-white transition-colors bg-kb-ink-2 border border-kb-line hover:bg-kb-line px-3 py-1.5 rounded-full"
-                    >
-                      <ArrowLeft className="size-3.5" /> Changer de siège
-                    </button>
+                  {isLayoutAvailable && selectedSeats.length > 0 && (
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-dashed border-border pt-3">
+                      <span className="text-xs font-semibold text-muted-foreground">
+                        Siège{selectedSeats.length > 1 ? "s" : ""} :{" "}
+                        <span className="font-extrabold text-foreground">{selectedSeats.map(getSeatLabel).join(", ")}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setStep("seats")}
+                        className="text-xs font-extrabold text-[#8A6400] hover:underline"
+                      >
+                        Changer
+                      </button>
+                    </div>
                   )}
                 </div>
-                <h2 className="text-xl font-extrabold tracking-tight text-white">
-                  {caravane.from} <span className="text-kb-yellow mx-1">→</span> {caravane.to}
-                </h2>
-                <div className="mt-2 text-xs text-kb-mute flex items-center gap-3 flex-wrap font-medium">
-                  <span className="flex items-center gap-1"><CalendarDays className="size-3.5 opacity-70" /> {caravane.date}</span>
-                  <span className="flex items-center gap-1"><Clock className="size-3.5 opacity-70" /> {caravane.time}</span>
-                  <span className="flex items-center gap-1 truncate"><MapPin className="size-3.5 opacity-70" /> {caravane.pickup}</span>
-                </div>
-                {isLayoutAvailable && selectedSeats.length > 0 && (
-                  <div className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-kb-ink-2 border border-kb-line text-xs text-white">
-                    <span className="text-kb-mute font-semibold">Siège(s) choisi(s) :</span>
-                    <span className="font-extrabold text-kb-yellow">
-                      {selectedSeats.map(getSeatLabel).join(", ")}
-                    </span>
-                  </div>
-                )}
-              </div>
 
-              <div className="p-5 space-y-4">
                 {/* Si pas de plan de bus 2D/3D disponible, sélecteur de nombre de places classique */}
                 {!isLayoutAvailable && (
                   <div className="flex items-center justify-between rounded-2xl border border-border/70 p-4 bg-card shadow-sm">
@@ -1064,32 +1043,44 @@ function CaravaneDetail() {
                   </div>
                 </div>
 
-                {/* Bouton de confirmation finale */}
-                <button
-                  type="button"
-                  disabled={
-                    booking.isPending ||
-                    payerPhone.replace(/\D/g, "").length < 9 ||
-                    (forFriend && (!friendFirstName.trim() || !friendLastName.trim()))
-                  }
-                  onClick={() => booking.mutate()}
-                  className="w-full rounded-[14px] bg-kb-yellow py-4 text-[15px] font-extrabold text-kb-ink hover:brightness-105 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                >
-                  {booking.isPending ? (
-                    <>
-                      <Loader2 className="size-4 animate-spin" />
-                      <span>Traitement du paiement en cours…</span>
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="size-4" />
-                      <span>Confirmer et payer {formatPrice(total)} FCFA</span>
-                    </>
-                  )}
-                </button>
-                <p className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-muted-foreground pb-2">
-                  <ShieldCheck className="size-3.5 text-emerald-500" />
-                  Paiement sécurisé par Wave SN • Billet numérique garanti
+              </div>
+              </div>
+
+              {/* Barre d'action */}
+              <div className="shrink-0 border-t border-border bg-card px-4 py-3">
+                <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-muted-foreground">
+                      Total · {seatsCount} place{seatsCount > 1 ? "s" : ""}
+                    </p>
+                    <p className="text-[22px] font-extrabold leading-tight">
+                      {formatPrice(total)} <span className="text-xs font-bold text-muted-foreground">FCFA</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={
+                      booking.isPending ||
+                      payerPhone.replace(/\D/g, "").length < 9 ||
+                      (forFriend && (!friendFirstName.trim() || !friendLastName.trim()))
+                    }
+                    onClick={() => booking.mutate()}
+                    className="flex h-[52px] shrink-0 items-center gap-2 rounded-[14px] bg-kb-yellow px-5 text-[15px] font-extrabold text-kb-ink transition-[filter,transform] hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {booking.isPending ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" /> Paiement…
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="size-4" /> Payer avec Wave
+                      </>
+                    )}
+                  </button>
+                </div>
+                <p className="mx-auto mt-1.5 flex max-w-lg items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                  <ShieldCheck className="size-3.5 shrink-0 text-emerald-700" />
+                  Paiement sécurisé par Wave · billet dans « Mes billets »
                 </p>
               </div>
             </div>
