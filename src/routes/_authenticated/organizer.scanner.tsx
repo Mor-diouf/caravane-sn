@@ -27,23 +27,7 @@ import { organizerScanTicket } from "@/lib/organizer.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/organizer/scanner")({
-  head: () => ({
-    meta: [
-      { title: "Scanner d'Embarquement — KING-BUS 2.0" },
-      {
-        name: "description",
-        content:
-          "Validez l'embarquement des passagers King-Bus en scannant leur QR code : contrôle instantané et sécurisé.",
-      },
-      { property: "og:title", content: "Scanner d'Embarquement — KING-BUS 2.0" },
-      {
-        property: "og:description",
-        content: "Contrôle d'accès rapide au départ de chaque bus King-Bus.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: [{ title: "Scanner — Espace King-Bus" }] }),
   component: ScannerPage,
 });
 
@@ -513,7 +497,7 @@ function ScannerPage() {
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Panel
           title="Contrôle d'accès & Viseur"
-          description="Scanner le QR code du billet étudiant par caméra, fichier ou code"
+          description="Scannez le QR code du billet avec la caméra, une photo ou le code"
         >
           {/* Mode Selector Tabs */}
           <div className="mb-4 flex flex-wrap gap-2 rounded-2xl bg-muted/60 p-1">

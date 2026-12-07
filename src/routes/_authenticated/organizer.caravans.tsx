@@ -49,23 +49,7 @@ const BusConfigurator = lazy(() =>
 );
 
 export const Route = createFileRoute("/_authenticated/organizer/caravans")({
-  head: () => ({
-    meta: [
-      { title: "Mes caravanes — CaravaneHub Organisateur" },
-      {
-        name: "description",
-        content:
-          "Créez, publiez et suivez vos caravanes étudiantes : places vendues, revenus, notes et statuts.",
-      },
-      { property: "og:title", content: "Mes caravanes — CaravaneHub" },
-      {
-        property: "og:description",
-        content: "Gestion complète du cycle de vie de vos caravanes universitaires.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: [{ title: "Départs — Espace King-Bus" }] }),
   component: CaravansPage,
 });
 
@@ -322,7 +306,7 @@ function CaravansPage() {
           </div>
           <label className="relative ml-auto flex min-w-[220px] items-center">
             <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
-            <span className="sr-only">Rechercher une caravane</span>
+            <span className="sr-only">Rechercher un départ</span>
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -337,14 +321,14 @@ function CaravansPage() {
         ) : rows.length === 0 ? (
           <EmptyState
             icon={Bus}
-            message="Aucune caravane ne correspond à ce filtre. Créez votre prochaine caravane pour commencer à vendre des places."
+            message="Aucun départ ne correspond à ce filtre. Programmez un départ pour commencer à vendre des places."
             cta={
               <button
                 type="button"
                 onClick={openCreate}
                 className="rounded-xl bg-gradient-primary px-4 py-2.5 text-sm font-bold text-primary-foreground"
               >
-                Créer ma caravane
+                Programmer un départ
               </button>
             }
           />
@@ -353,7 +337,7 @@ function CaravansPage() {
             <table className="w-full min-w-[900px] text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-                  <th className="px-5 py-3 font-semibold">Caravane</th>
+                  <th className="px-5 py-3 font-semibold">Départ</th>
                   <th className="px-5 py-3 font-semibold">Date</th>
                   <th className="px-5 py-3 font-semibold">Places</th>
                   <th className="px-5 py-3 font-semibold">Remplissage</th>
@@ -463,7 +447,7 @@ function CaravansPage() {
                             onClick={() => {
                               const caravanBookings = (dbBookings ?? []).filter((b) => b.caravanId === c.id && b.status === "confirmed");
                               if (caravanBookings.length === 0) {
-                                toast.info("Aucun passager inscrit pour cette caravane pour l'instant.");
+                                toast.info("Aucun voyageur inscrit sur ce départ pour l'instant.");
                                 return;
                               }
                               exportPassengerManifestPdf({
@@ -933,7 +917,7 @@ function CaravansPage() {
                       setIsSaveModelDialogOpen(true);
                     }}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 text-[11px] font-bold transition-colors"
-                    title="Sauvegarder ce plan pour pouvoir le réutiliser sur une autre caravane"
+                    title="Sauvegarder ce plan pour pouvoir le réutiliser sur un autre départ"
                   >
                     <BookmarkPlus className="size-3" />
                     <span>Enregistrer comme modèle réutilisable</span>
@@ -1087,7 +1071,7 @@ function CaravansPage() {
                   Enregistrer comme modèle de bus
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground">
-                  Donnez un nom à ce modèle pour le réutiliser directement lors de la création d'autres caravanes.
+                  Donnez un nom à ce modèle pour le réutiliser directement lors de la création d'autres départs.
                 </DialogDescription>
               </div>
             </div>
@@ -1143,7 +1127,7 @@ function CaravansPage() {
                     const saved = await saveTemplate(modelNameInput.trim(), form.layout as BusLayout);
                     if (!saved) return; // remplacement refusé : on peut changer le nom
                     setIsSaveModelDialogOpen(false);
-                    setModelSaveToast(`Modèle "${saved.name}" enregistré ! Vous pouvez le réutiliser directement pour vos autres caravanes.`);
+                    setModelSaveToast(`Modèle "${saved.name}" enregistré ! Vous pouvez le réutiliser directement pour vos autres départs.`);
                     setTimeout(() => setModelSaveToast(null), 4000);
                   } catch (err) {
                     toast.error(err instanceof Error ? err.message : "Le modèle n'a pas pu être enregistré");
@@ -1219,7 +1203,7 @@ function CaravansPage() {
               )}
 
               <p className="text-xs text-muted-foreground">
-                Êtes-vous absolument sûr de vouloir supprimer cette caravane de l'espace King-Bus ?
+                Êtes-vous absolument sûr de vouloir supprimer ce départ de l'espace King-Bus ?
               </p>
             </div>
           )}
@@ -1268,7 +1252,7 @@ function CaravansPage() {
                 onChange={(e) => setSelectedDuplicateId(e.target.value)}
                 className="w-full rounded-xl border-2 border-border/50 bg-muted/20 px-3 py-2.5 text-sm font-medium focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10 transition-all"
               >
-                <option value="">-- Choisir une caravane --</option>
+                <option value="">-- Choisir un départ --</option>
                 {(caravans || []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.from_label} ⇄ {c.to_label} ({c.price_fcfa} FCFA) - {c.departure_at ? dateTimeFr(c.departure_at) : 'Pas de date'}

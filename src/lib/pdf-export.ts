@@ -6,7 +6,7 @@ export interface PassengerExportItem {
   name: string;
   phone: string;
   university: string;
-  pickupStop?: string;
+  pickupStop?: string | null | undefined;
   trips?: number;
   seats?: number;
   spent?: number;

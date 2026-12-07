@@ -9,16 +9,7 @@ import { fcfa } from "@/lib/organizer";
 import { exportPassengerManifestPdf } from "@/lib/pdf-export";
 
 export const Route = createFileRoute("/_authenticated/organizer/passengers")({
-  head: () => ({
-    meta: [
-      { title: "Passagers & Manifestes — CaravaneHub Organisateur" },
-      {
-        name: "description",
-        content:
-          "Annuaire des étudiants et manifestes d'embarquement par caravane avec export PDF officiel.",
-      },
-    ],
-  }),
+  head: () => ({ meta: [{ title: "Voyageurs — Espace King-Bus" }] }),
   component: PassengersPage,
 });
 
@@ -126,7 +117,7 @@ function PassengersPage() {
   const handleExportPdf = () => {
     if (selectedCaravanId === "all") {
       toast.error("Action requise", {
-        description: "Veuillez sélectionner une caravane spécifique avant de télécharger la liste.",
+        description: "Choisissez un départ avant de télécharger la liste.",
       });
       return;
     }
@@ -137,7 +128,7 @@ function PassengersPage() {
     }
 
     exportPassengerManifestPdf({
-      organizerName: "Espace Organisateur",
+      organizerName: "KING-BUS",
       caravanTitle: selectedCaravan ? `${selectedCaravan.from_label} ➔ ${selectedCaravan.to_label}` : undefined,
       departureDate: selectedCaravan?.departure_at ? new Date(selectedCaravan.departure_at).toLocaleString("fr-FR") : undefined,
       pickupLocation: selectedCaravan?.pickup,
@@ -145,7 +136,7 @@ function PassengersPage() {
     });
 
     toast.success("Manifeste PDF téléchargé !", {
-      description: `${rows.length} passagers exportés pour ${selectedCaravan ? selectedCaravan.to_label : "toutes les caravanes"}.`,
+      description: `${rows.length} passagers exportés pour ${selectedCaravan ? selectedCaravan.to_label : "tous les départs"}.`,
     });
   };
 
@@ -153,7 +144,7 @@ function PassengersPage() {
     <>
       <PageHeader
         title={selectedCaravan ? `Manifeste : ${selectedCaravan.from_label} ➔ ${selectedCaravan.to_label}` : "Passagers & Manifestes"}
-        subtitle="Consultez et exportez la liste officielle des passagers par caravane ou pour tout votre réseau."
+        subtitle="Consultez et exportez la liste des voyageurs par départ ou pour tous les départs."
         actions={
           <button
             type="button"
@@ -169,7 +160,7 @@ function PassengersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
         <div className="flex items-center gap-2">
           <label htmlFor="caravan-select" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Filtrer par caravane :
+            Départ :
           </label>
           <select
             id="caravan-select"
@@ -177,7 +168,7 @@ function PassengersPage() {
             onChange={(e) => setSelectedCaravanId(e.target.value)}
             className="h-9 rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-primary"
           >
-            <option value="all">🌍 Toutes les caravanes (Annuaire complet)</option>
+            <option value="all">Tous les départs</option>
             {caravans.map((c) => (
               <option key={c.id} value={c.id}>
                 🚌 {c.from_label} ➔ {c.to_label} ({new Date(c.departure_at).toLocaleDateString("fr-FR")})

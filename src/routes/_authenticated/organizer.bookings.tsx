@@ -39,23 +39,7 @@ import { PaymentMark } from "@/components/PaymentMark";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/organizer/bookings")({
-  head: () => ({
-    meta: [
-      { title: "Réservations — CaravaneHub Organisateur" },
-      {
-        name: "description",
-        content:
-          "Suivez chaque réservation étudiante : paiement, billet, statut d'embarquement et validation manuelle.",
-      },
-      { property: "og:title", content: "Réservations — CaravaneHub" },
-      {
-        property: "og:description",
-        content: "Toutes vos réservations, filtrables par statut et exportables.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: [{ title: "Réservations — Espace King-Bus" }] }),
   component: BookingsPage,
 });
 

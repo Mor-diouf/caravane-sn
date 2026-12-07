@@ -6,23 +6,7 @@ import { orgReputationQuery } from "@/lib/dash-queries";
 import { dateFr, initialsOf } from "@/lib/dash-shared";
 
 export const Route = createFileRoute("/_authenticated/organizer/reputation")({
-  head: () => ({
-    meta: [
-      { title: "Avis & réputation — CaravaneHub Organisateur" },
-      {
-        name: "description",
-        content:
-          "Notes détaillées, avis vérifiés des étudiants et badges de confiance de votre amicale.",
-      },
-      { property: "og:title", content: "Avis & réputation — CaravaneHub" },
-      {
-        property: "og:description",
-        content: "Construisez la confiance des étudiants grâce aux avis vérifiés.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => ({ meta: [{ title: "Avis des voyageurs — Espace King-Bus" }] }),
   component: ReputationPage,
 });
 
@@ -35,7 +19,7 @@ function ReputationPage() {
     <>
       <PageHeader
         title="Avis & réputation"
-        subtitle="Ce que les étudiants pensent de vos caravanes."
+        subtitle="Ce que les voyageurs pensent de leurs trajets King-Bus."
       />
 
       {isLoading ? (
