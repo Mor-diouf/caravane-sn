@@ -496,6 +496,43 @@ function CaravaneDetail() {
           </ol>
         </section>
 
+        {/* Point de montée : même choix que dans l'étape de paiement */}
+        {stopsCount > 0 && (
+          <section aria-label="Point de montée" className="rounded-[18px] border border-border bg-card p-4">
+            <h2 className="text-sm font-extrabold tracking-tight">Où montez-vous ?</h2>
+            <p className="mt-0.5 text-xs font-semibold text-muted-foreground">
+              Le prix dépend de votre arrêt de montée.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {[
+                { id: null, city: caravane.from, price: caravane.price },
+                ...(caravane.stops || []).map((s) => ({ id: s.id, city: s.city, price: s.price_fcfa })),
+              ].map((m) => {
+                const on = selectedStopId === m.id;
+                return (
+                  <button
+                    key={m.id ?? "depart"}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setSelectedStopId(m.id)}
+                    className={cn(
+                      "flex h-11 items-center gap-2 rounded-full border px-4 text-[13px] font-extrabold transition-colors",
+                      on
+                        ? "border-kb-ink bg-kb-ink text-kb-yellow"
+                        : "border-border bg-card text-foreground hover:border-kb-ink",
+                    )}
+                  >
+                    {m.city}
+                    <span className={cn("text-[11px] font-bold", on ? "text-kb-mute" : "text-muted-foreground")}>
+                      {formatPrice(m.price)} F
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         <section className="flex items-center gap-3 rounded-[18px] border border-border bg-card p-3.5">
           <OrganizerLogo
             url={caravane.organizerLogoUrl}
@@ -601,7 +638,7 @@ function CaravaneDetail() {
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <p className="truncate text-xs font-bold text-muted-foreground">
-                Par place · départ {caravane.time}
+                Par place · {selectedStop ? `montée à ${selectedStop.city}` : `départ ${caravane.time}`}
               </p>
               <p className="text-[22px] font-extrabold leading-tight">
                 {formatPrice(unitPrice)} <span className="text-xs font-bold text-muted-foreground">FCFA</span>
