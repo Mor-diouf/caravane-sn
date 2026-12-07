@@ -31,20 +31,15 @@ import { Route as AuthenticatedAdminOrganizersRouteImport } from './routes/_auth
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin.settings'
 import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated/admin.users'
 import { Route as AuthenticatedOrganizerIndexRouteImport } from './routes/_authenticated/organizer.index'
-import { Route as AuthenticatedOrganizerAnalyticsRouteImport } from './routes/_authenticated/organizer.analytics'
 import { Route as AuthenticatedOrganizerBookingsRouteImport } from './routes/_authenticated/organizer.bookings'
 import { Route as AuthenticatedOrganizerCaravansRouteImport } from './routes/_authenticated/organizer.caravans'
 import { Route as AuthenticatedOrganizerDashboardRouteImport } from './routes/_authenticated/organizer.dashboard'
-import { Route as AuthenticatedOrganizerHistoryRouteImport } from './routes/_authenticated/organizer.history'
 import { Route as AuthenticatedOrganizerPassengersRouteImport } from './routes/_authenticated/organizer.passengers'
 import { Route as AuthenticatedOrganizerPaymentsRouteImport } from './routes/_authenticated/organizer.payments'
-import { Route as AuthenticatedOrganizerPromotionsRouteImport } from './routes/_authenticated/organizer.promotions'
-import { Route as AuthenticatedOrganizerReportsRouteImport } from './routes/_authenticated/organizer.reports'
 import { Route as AuthenticatedOrganizerReputationRouteImport } from './routes/_authenticated/organizer.reputation'
 import { Route as AuthenticatedOrganizerScannerRouteImport } from './routes/_authenticated/organizer.scanner'
 import { Route as AuthenticatedOrganizerSettingsRouteImport } from './routes/_authenticated/organizer.settings'
 import { Route as AuthenticatedOrganizerStudioRouteImport } from './routes/_authenticated/organizer.studio'
-import { Route as AuthenticatedOrganizerSubscriptionRouteImport } from './routes/_authenticated/organizer.subscription'
 import { Route as AuthenticatedOrganizerTeamRouteImport } from './routes/_authenticated/organizer.team'
 
 const IndexRoute = IndexRouteImport.update({
@@ -165,12 +160,6 @@ const AuthenticatedOrganizerIndexRoute =
     path: '/',
     getParentRoute: () => AuthenticatedOrganizerRoute,
   } as any)
-const AuthenticatedOrganizerAnalyticsRoute =
-  AuthenticatedOrganizerAnalyticsRouteImport.update({
-    id: '/analytics',
-    path: '/analytics',
-    getParentRoute: () => AuthenticatedOrganizerRoute,
-  } as any)
 const AuthenticatedOrganizerBookingsRoute =
   AuthenticatedOrganizerBookingsRouteImport.update({
     id: '/bookings',
@@ -189,12 +178,6 @@ const AuthenticatedOrganizerDashboardRoute =
     path: '/dashboard',
     getParentRoute: () => AuthenticatedOrganizerRoute,
   } as any)
-const AuthenticatedOrganizerHistoryRoute =
-  AuthenticatedOrganizerHistoryRouteImport.update({
-    id: '/history',
-    path: '/history',
-    getParentRoute: () => AuthenticatedOrganizerRoute,
-  } as any)
 const AuthenticatedOrganizerPassengersRoute =
   AuthenticatedOrganizerPassengersRouteImport.update({
     id: '/passengers',
@@ -205,18 +188,6 @@ const AuthenticatedOrganizerPaymentsRoute =
   AuthenticatedOrganizerPaymentsRouteImport.update({
     id: '/payments',
     path: '/payments',
-    getParentRoute: () => AuthenticatedOrganizerRoute,
-  } as any)
-const AuthenticatedOrganizerPromotionsRoute =
-  AuthenticatedOrganizerPromotionsRouteImport.update({
-    id: '/promotions',
-    path: '/promotions',
-    getParentRoute: () => AuthenticatedOrganizerRoute,
-  } as any)
-const AuthenticatedOrganizerReportsRoute =
-  AuthenticatedOrganizerReportsRouteImport.update({
-    id: '/reports',
-    path: '/reports',
     getParentRoute: () => AuthenticatedOrganizerRoute,
   } as any)
 const AuthenticatedOrganizerReputationRoute =
@@ -241,12 +212,6 @@ const AuthenticatedOrganizerStudioRoute =
   AuthenticatedOrganizerStudioRouteImport.update({
     id: '/studio',
     path: '/studio',
-    getParentRoute: () => AuthenticatedOrganizerRoute,
-  } as any)
-const AuthenticatedOrganizerSubscriptionRoute =
-  AuthenticatedOrganizerSubscriptionRouteImport.update({
-    id: '/subscription',
-    path: '/subscription',
     getParentRoute: () => AuthenticatedOrganizerRoute,
   } as any)
 const AuthenticatedOrganizerTeamRoute =
@@ -276,20 +241,15 @@ export interface FileRoutesByFullPath {
   '/admin/organizers': typeof AuthenticatedAdminOrganizersRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
-  '/organizer/analytics': typeof AuthenticatedOrganizerAnalyticsRoute
   '/organizer/bookings': typeof AuthenticatedOrganizerBookingsRoute
   '/organizer/caravans': typeof AuthenticatedOrganizerCaravansRoute
   '/organizer/dashboard': typeof AuthenticatedOrganizerDashboardRoute
-  '/organizer/history': typeof AuthenticatedOrganizerHistoryRoute
   '/organizer/passengers': typeof AuthenticatedOrganizerPassengersRoute
   '/organizer/payments': typeof AuthenticatedOrganizerPaymentsRoute
-  '/organizer/promotions': typeof AuthenticatedOrganizerPromotionsRoute
-  '/organizer/reports': typeof AuthenticatedOrganizerReportsRoute
   '/organizer/reputation': typeof AuthenticatedOrganizerReputationRoute
   '/organizer/scanner': typeof AuthenticatedOrganizerScannerRoute
   '/organizer/settings': typeof AuthenticatedOrganizerSettingsRoute
   '/organizer/studio': typeof AuthenticatedOrganizerStudioRoute
-  '/organizer/subscription': typeof AuthenticatedOrganizerSubscriptionRoute
   '/organizer/team': typeof AuthenticatedOrganizerTeamRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/organizer/': typeof AuthenticatedOrganizerIndexRoute
@@ -312,20 +272,15 @@ export interface FileRoutesByTo {
   '/admin/organizers': typeof AuthenticatedAdminOrganizersRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/users': typeof AuthenticatedAdminUsersRoute
-  '/organizer/analytics': typeof AuthenticatedOrganizerAnalyticsRoute
   '/organizer/bookings': typeof AuthenticatedOrganizerBookingsRoute
   '/organizer/caravans': typeof AuthenticatedOrganizerCaravansRoute
   '/organizer/dashboard': typeof AuthenticatedOrganizerDashboardRoute
-  '/organizer/history': typeof AuthenticatedOrganizerHistoryRoute
   '/organizer/passengers': typeof AuthenticatedOrganizerPassengersRoute
   '/organizer/payments': typeof AuthenticatedOrganizerPaymentsRoute
-  '/organizer/promotions': typeof AuthenticatedOrganizerPromotionsRoute
-  '/organizer/reports': typeof AuthenticatedOrganizerReportsRoute
   '/organizer/reputation': typeof AuthenticatedOrganizerReputationRoute
   '/organizer/scanner': typeof AuthenticatedOrganizerScannerRoute
   '/organizer/settings': typeof AuthenticatedOrganizerSettingsRoute
   '/organizer/studio': typeof AuthenticatedOrganizerStudioRoute
-  '/organizer/subscription': typeof AuthenticatedOrganizerSubscriptionRoute
   '/organizer/team': typeof AuthenticatedOrganizerTeamRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
   '/organizer': typeof AuthenticatedOrganizerIndexRoute
@@ -352,20 +307,15 @@ export interface FileRoutesById {
   '/_authenticated/admin/organizers': typeof AuthenticatedAdminOrganizersRoute
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
-  '/_authenticated/organizer/analytics': typeof AuthenticatedOrganizerAnalyticsRoute
   '/_authenticated/organizer/bookings': typeof AuthenticatedOrganizerBookingsRoute
   '/_authenticated/organizer/caravans': typeof AuthenticatedOrganizerCaravansRoute
   '/_authenticated/organizer/dashboard': typeof AuthenticatedOrganizerDashboardRoute
-  '/_authenticated/organizer/history': typeof AuthenticatedOrganizerHistoryRoute
   '/_authenticated/organizer/passengers': typeof AuthenticatedOrganizerPassengersRoute
   '/_authenticated/organizer/payments': typeof AuthenticatedOrganizerPaymentsRoute
-  '/_authenticated/organizer/promotions': typeof AuthenticatedOrganizerPromotionsRoute
-  '/_authenticated/organizer/reports': typeof AuthenticatedOrganizerReportsRoute
   '/_authenticated/organizer/reputation': typeof AuthenticatedOrganizerReputationRoute
   '/_authenticated/organizer/scanner': typeof AuthenticatedOrganizerScannerRoute
   '/_authenticated/organizer/settings': typeof AuthenticatedOrganizerSettingsRoute
   '/_authenticated/organizer/studio': typeof AuthenticatedOrganizerStudioRoute
-  '/_authenticated/organizer/subscription': typeof AuthenticatedOrganizerSubscriptionRoute
   '/_authenticated/organizer/team': typeof AuthenticatedOrganizerTeamRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/_authenticated/organizer/': typeof AuthenticatedOrganizerIndexRoute
@@ -392,20 +342,15 @@ export interface FileRouteTypes {
     | '/admin/organizers'
     | '/admin/settings'
     | '/admin/users'
-    | '/organizer/analytics'
     | '/organizer/bookings'
     | '/organizer/caravans'
     | '/organizer/dashboard'
-    | '/organizer/history'
     | '/organizer/passengers'
     | '/organizer/payments'
-    | '/organizer/promotions'
-    | '/organizer/reports'
     | '/organizer/reputation'
     | '/organizer/scanner'
     | '/organizer/settings'
     | '/organizer/studio'
-    | '/organizer/subscription'
     | '/organizer/team'
     | '/admin/'
     | '/organizer/'
@@ -428,20 +373,15 @@ export interface FileRouteTypes {
     | '/admin/organizers'
     | '/admin/settings'
     | '/admin/users'
-    | '/organizer/analytics'
     | '/organizer/bookings'
     | '/organizer/caravans'
     | '/organizer/dashboard'
-    | '/organizer/history'
     | '/organizer/passengers'
     | '/organizer/payments'
-    | '/organizer/promotions'
-    | '/organizer/reports'
     | '/organizer/reputation'
     | '/organizer/scanner'
     | '/organizer/settings'
     | '/organizer/studio'
-    | '/organizer/subscription'
     | '/organizer/team'
     | '/admin'
     | '/organizer'
@@ -467,20 +407,15 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/organizers'
     | '/_authenticated/admin/settings'
     | '/_authenticated/admin/users'
-    | '/_authenticated/organizer/analytics'
     | '/_authenticated/organizer/bookings'
     | '/_authenticated/organizer/caravans'
     | '/_authenticated/organizer/dashboard'
-    | '/_authenticated/organizer/history'
     | '/_authenticated/organizer/passengers'
     | '/_authenticated/organizer/payments'
-    | '/_authenticated/organizer/promotions'
-    | '/_authenticated/organizer/reports'
     | '/_authenticated/organizer/reputation'
     | '/_authenticated/organizer/scanner'
     | '/_authenticated/organizer/settings'
     | '/_authenticated/organizer/studio'
-    | '/_authenticated/organizer/subscription'
     | '/_authenticated/organizer/team'
     | '/_authenticated/admin/'
     | '/_authenticated/organizer/'
@@ -651,13 +586,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOrganizerIndexRouteImport
       parentRoute: typeof AuthenticatedOrganizerRoute
     }
-    '/_authenticated/organizer/analytics': {
-      id: '/_authenticated/organizer/analytics'
-      path: '/analytics'
-      fullPath: '/organizer/analytics'
-      preLoaderRoute: typeof AuthenticatedOrganizerAnalyticsRouteImport
-      parentRoute: typeof AuthenticatedOrganizerRoute
-    }
     '/_authenticated/organizer/bookings': {
       id: '/_authenticated/organizer/bookings'
       path: '/bookings'
@@ -679,13 +607,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOrganizerDashboardRouteImport
       parentRoute: typeof AuthenticatedOrganizerRoute
     }
-    '/_authenticated/organizer/history': {
-      id: '/_authenticated/organizer/history'
-      path: '/history'
-      fullPath: '/organizer/history'
-      preLoaderRoute: typeof AuthenticatedOrganizerHistoryRouteImport
-      parentRoute: typeof AuthenticatedOrganizerRoute
-    }
     '/_authenticated/organizer/passengers': {
       id: '/_authenticated/organizer/passengers'
       path: '/passengers'
@@ -698,20 +619,6 @@ declare module '@tanstack/react-router' {
       path: '/payments'
       fullPath: '/organizer/payments'
       preLoaderRoute: typeof AuthenticatedOrganizerPaymentsRouteImport
-      parentRoute: typeof AuthenticatedOrganizerRoute
-    }
-    '/_authenticated/organizer/promotions': {
-      id: '/_authenticated/organizer/promotions'
-      path: '/promotions'
-      fullPath: '/organizer/promotions'
-      preLoaderRoute: typeof AuthenticatedOrganizerPromotionsRouteImport
-      parentRoute: typeof AuthenticatedOrganizerRoute
-    }
-    '/_authenticated/organizer/reports': {
-      id: '/_authenticated/organizer/reports'
-      path: '/reports'
-      fullPath: '/organizer/reports'
-      preLoaderRoute: typeof AuthenticatedOrganizerReportsRouteImport
       parentRoute: typeof AuthenticatedOrganizerRoute
     }
     '/_authenticated/organizer/reputation': {
@@ -740,13 +647,6 @@ declare module '@tanstack/react-router' {
       path: '/studio'
       fullPath: '/organizer/studio'
       preLoaderRoute: typeof AuthenticatedOrganizerStudioRouteImport
-      parentRoute: typeof AuthenticatedOrganizerRoute
-    }
-    '/_authenticated/organizer/subscription': {
-      id: '/_authenticated/organizer/subscription'
-      path: '/subscription'
-      fullPath: '/organizer/subscription'
-      preLoaderRoute: typeof AuthenticatedOrganizerSubscriptionRouteImport
       parentRoute: typeof AuthenticatedOrganizerRoute
     }
     '/_authenticated/organizer/team': {
@@ -789,44 +689,32 @@ const AuthenticatedAdminRouteWithChildren =
   AuthenticatedAdminRoute._addFileChildren(AuthenticatedAdminRouteChildren)
 
 interface AuthenticatedOrganizerRouteChildren {
-  AuthenticatedOrganizerAnalyticsRoute: typeof AuthenticatedOrganizerAnalyticsRoute
   AuthenticatedOrganizerBookingsRoute: typeof AuthenticatedOrganizerBookingsRoute
   AuthenticatedOrganizerCaravansRoute: typeof AuthenticatedOrganizerCaravansRoute
   AuthenticatedOrganizerDashboardRoute: typeof AuthenticatedOrganizerDashboardRoute
-  AuthenticatedOrganizerHistoryRoute: typeof AuthenticatedOrganizerHistoryRoute
   AuthenticatedOrganizerPassengersRoute: typeof AuthenticatedOrganizerPassengersRoute
   AuthenticatedOrganizerPaymentsRoute: typeof AuthenticatedOrganizerPaymentsRoute
-  AuthenticatedOrganizerPromotionsRoute: typeof AuthenticatedOrganizerPromotionsRoute
-  AuthenticatedOrganizerReportsRoute: typeof AuthenticatedOrganizerReportsRoute
   AuthenticatedOrganizerReputationRoute: typeof AuthenticatedOrganizerReputationRoute
   AuthenticatedOrganizerScannerRoute: typeof AuthenticatedOrganizerScannerRoute
   AuthenticatedOrganizerSettingsRoute: typeof AuthenticatedOrganizerSettingsRoute
   AuthenticatedOrganizerStudioRoute: typeof AuthenticatedOrganizerStudioRoute
-  AuthenticatedOrganizerSubscriptionRoute: typeof AuthenticatedOrganizerSubscriptionRoute
   AuthenticatedOrganizerTeamRoute: typeof AuthenticatedOrganizerTeamRoute
   AuthenticatedOrganizerIndexRoute: typeof AuthenticatedOrganizerIndexRoute
 }
 
 const AuthenticatedOrganizerRouteChildren: AuthenticatedOrganizerRouteChildren =
   {
-    AuthenticatedOrganizerAnalyticsRoute: AuthenticatedOrganizerAnalyticsRoute,
     AuthenticatedOrganizerBookingsRoute: AuthenticatedOrganizerBookingsRoute,
     AuthenticatedOrganizerCaravansRoute: AuthenticatedOrganizerCaravansRoute,
     AuthenticatedOrganizerDashboardRoute: AuthenticatedOrganizerDashboardRoute,
-    AuthenticatedOrganizerHistoryRoute: AuthenticatedOrganizerHistoryRoute,
     AuthenticatedOrganizerPassengersRoute:
       AuthenticatedOrganizerPassengersRoute,
     AuthenticatedOrganizerPaymentsRoute: AuthenticatedOrganizerPaymentsRoute,
-    AuthenticatedOrganizerPromotionsRoute:
-      AuthenticatedOrganizerPromotionsRoute,
-    AuthenticatedOrganizerReportsRoute: AuthenticatedOrganizerReportsRoute,
     AuthenticatedOrganizerReputationRoute:
       AuthenticatedOrganizerReputationRoute,
     AuthenticatedOrganizerScannerRoute: AuthenticatedOrganizerScannerRoute,
     AuthenticatedOrganizerSettingsRoute: AuthenticatedOrganizerSettingsRoute,
     AuthenticatedOrganizerStudioRoute: AuthenticatedOrganizerStudioRoute,
-    AuthenticatedOrganizerSubscriptionRoute:
-      AuthenticatedOrganizerSubscriptionRoute,
     AuthenticatedOrganizerTeamRoute: AuthenticatedOrganizerTeamRoute,
     AuthenticatedOrganizerIndexRoute: AuthenticatedOrganizerIndexRoute,
   }

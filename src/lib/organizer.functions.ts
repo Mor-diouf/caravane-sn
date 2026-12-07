@@ -874,247 +874,132 @@ export const organizerScanTicket = createServerFn({ method: "POST" })
 export const organizerPayments = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { requirePermission } = await import("@/lib/dash.server");
-    const supabase = context.supabase;
-    const organizerId = (await requirePermission(supabase, context.userId, "finance")).organizerId;
+    const { requirePermission, monthKey, monthLabel } = await import("@/lib/dash.server");
+    const organizerId = (await requirePermission(context.supabase, context.userId, "finance")).organizerId;
+    // Permission vérifiée : lecture avec le client serveur, filtrée sur la compagnie.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabase = supabaseAdmin || context.supabase;
 
-    const [org, caravans, payouts] = await Promise.all([
-      supabase.from("organizers").select("commission_rate").eq("id", organizerId).maybeSingle(),
-      supabase.from("caravans").select("id, from_label, to_label").eq("organizer_id", organizerId),
-      supabase
-        .from("payouts")
-        .select("id, amount_fcfa, method, status, requested_at, processed_at, caravan_id")
-        .eq("organizer_id", organizerId)
-        .order("requested_at", { ascending: false }),
-    ]);
-    for (const r of [org, caravans, payouts]) if (r.error) throw new Error(r.error.message);
+    const caravans = await supabase
+      .from("caravans")
+      .select("id, from_label, to_label, departure_at, total_seats, seats_left, status")
+      .eq("organizer_id", organizerId)
+      .order("departure_at", { ascending: false });
+    if (caravans.error) throw new Error(caravans.error.message);
 
     const ids = (caravans.data ?? []).map((c) => c.id);
-    const bookings = ids.length
-      ? (
-          await supabase
-            .from("bookings")
-            .select("id, caravan_id, reference, amount_fcfa, status, user_id, created_at")
-            .in("caravan_id", ids)
-        ).data ?? []
-      : [];
-    const payments = bookings.length
-      ? (
-          await supabase
-            .from("payments")
-            .select("booking_id, amount_fcfa, commission_fcfa, method, status, paid_at, created_at")
-            .in(
-              "booking_id",
-              bookings.map((b) => b.id),
-            )
-        ).data ?? []
-      : [];
-    const userIds = [...new Set(bookings.map((b) => b.user_id))];
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const bookingsRes = ids.length
+      ? await supabase
+          .from("bookings")
+          .select("id, caravan_id, reference, amount_fcfa, seats, status, user_id, passenger_name, created_at")
+          .in("caravan_id", ids)
+      : { data: [], error: null };
+    if (bookingsRes.error) throw new Error(bookingsRes.error.message);
+    const bookings = bookingsRes.data ?? [];
+
+    const paymentsRes = bookings.length
+      ? await supabase
+          .from("payments")
+          .select("booking_id, amount_fcfa, method, status, external_ref, paid_at, created_at")
+          .in(
+            "booking_id",
+            bookings.map((b) => b.id),
+          )
+      : { data: [], error: null };
+    if (paymentsRes.error) throw new Error(paymentsRes.error.message);
+    const payments = paymentsRes.data ?? [];
+
+    const userIds = [...new Set(bookings.filter((b) => !b.passenger_name).map((b) => b.user_id))];
     const profiles = userIds.length
-      ? (await supabaseAdmin.from("profiles").select("id, full_name").in("id", userIds)).data ?? []
+      ? ((await supabase.from("profiles").select("id, full_name").in("id", userIds)).data ?? [])
       : [];
 
-    const commissionRate = Number(org.data?.commission_rate ?? 0.08);
-    const rows = payments.map((p) => {
-      const booking = bookings.find((b) => b.id === p.booking_id);
-      const caravan = caravans.data?.find((c) => c.id === booking?.caravan_id);
-      return {
-        id: p.booking_id,
-        reference: booking?.reference ?? "—",
-        student: profiles.find((x) => x.id === booking?.user_id)?.full_name ?? "—",
-        route: caravan ? `${caravan.from_label} → ${caravan.to_label}` : "—",
-        amount: p.amount_fcfa,
-        commission: p.commission_fcfa,
-        net: p.amount_fcfa - p.commission_fcfa,
-        method: p.method,
-        status: p.status,
-        date: p.paid_at ?? p.created_at,
-      };
-    });
+    const bookingById = new Map(bookings.map((b) => [b.id, b]));
+    const caravanById = new Map((caravans.data ?? []).map((c) => [c.id, c]));
+    const routeOf = (c: { from_label: string; to_label: string } | undefined) =>
+      c ? `${c.from_label.trim()} → ${c.to_label.trim()}` : "—";
+
+    const rows = payments
+      .map((p) => {
+        const booking = bookingById.get(p.booking_id);
+        const caravan = booking ? caravanById.get(booking.caravan_id) : undefined;
+        return {
+          id: p.booking_id,
+          reference: booking?.reference ?? "—",
+          passenger:
+            booking?.passenger_name || profiles.find((x) => x.id === booking?.user_id)?.full_name || "Voyageur",
+          route: routeOf(caravan),
+          amount: p.amount_fcfa,
+          method: p.method,
+          status: p.status,
+          externalRef: p.external_ref,
+          date: p.paid_at ?? p.created_at,
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
 
     const paid = rows.filter((r) => r.status === "paid");
+    const sum = (list: { amount: number }[]) => list.reduce((a, r) => a + r.amount, 0);
+    const now = new Date();
+    const todayKey = now.toISOString().slice(0, 10);
+    const thisMonth = monthKey(now.toISOString());
+
     const byMethod = new Map<string, number>();
-    for (const r of paid) byMethod.set(r.method, (byMethod.get(r.method) ?? 0) + r.amount);
-
-    const caravanBalances = (caravans.data ?? []).map((c) => {
-      const cBookings = bookings.filter((b) => b.caravan_id === c.id);
-      const cPayments = payments.filter((p) => cBookings.some((b) => b.id === p.booking_id && p.status === "paid"));
-      const cGross = cPayments.reduce((a, p) => a + p.amount_fcfa, 0);
-      const cCommission = cPayments.reduce((a, p) => a + p.commission_fcfa, 0);
-      const cNet = cGross - cCommission;
-      
-      const cPayouts = (payouts.data ?? []).filter((p) => p.caravan_id === c.id);
-      const cPendingPayouts = cPayouts
-        .filter((p) => p.status === "requested" || p.status === "approved")
-        .reduce((a, p) => a + p.amount_fcfa, 0);
-      const cPaidPayouts = cPayouts
-        .filter((p) => p.status === "paid")
-        .reduce((a, p) => a + p.amount_fcfa, 0);
-        
-      const available = cNet - cPendingPayouts - cPaidPayouts;
-
-      return {
-        id: c.id,
-        route: `${c.from_label} → ${c.to_label}`,
-        gross: cGross,
-        commission: cCommission,
-        net: cNet,
-        pendingPayouts: cPendingPayouts,
-        paidPayouts: cPaidPayouts,
-        available,
-      };
-    });
-
-    return {
-      commissionRate,
-      totals: {
-        gross: paid.reduce((a, r) => a + r.amount, 0),
-        commission: paid.reduce((a, r) => a + r.commission, 0),
-        net: paid.reduce((a, r) => a + r.net, 0),
-        available: caravanBalances.reduce((a, c) => a + c.available, 0),
-        pending: rows.filter((r) => r.status === "pending").reduce((a, r) => a + r.amount, 0),
-      },
-      byMethod: [...byMethod.entries()].map(([method, amount]) => ({ method, amount })),
-      caravanBalances,
-      payments: rows.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")),
-      payouts: (payouts.data ?? []).map((p) => ({
-        id: p.id,
-        amount: p.amount_fcfa,
-        method: p.method,
-        status: p.status,
-        requestedAt: p.requested_at,
-        processedAt: p.processed_at,
-        caravanId: p.caravan_id,
-        caravanRoute: caravans.data?.find((c) => c.id === p.caravan_id)
-          ? `${caravans.data.find((c) => c.id === p.caravan_id)!.from_label} → ${caravans.data.find((c) => c.id === p.caravan_id)!.to_label}`
-          : "—",
-      })),
-    };
-  });
-
-export const organizerRequestPayout = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((d) =>
-    z
-      .object({
-        caravanId: z.string().uuid(),
-        amount: z.number().int().min(1000),
-        method: z.enum(["wave", "orange", "free"]),
-      })
-      .parse(d),
-  )
-  .handler(async ({ context, data }) => {
-    const { requirePermission } = await import("@/lib/dash.server");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const organizerId = (await requirePermission(context.supabase, context.userId, "finance")).organizerId;
-
-    // La caravane doit appartenir à cet organisateur
-    const { data: caravan } = await supabaseAdmin
-      .from("caravans")
-      .select("id")
-      .eq("id", data.caravanId)
-      .eq("organizer_id", organizerId)
-      .maybeSingle();
-    if (!caravan) throw new Error("Caravane introuvable");
-
-    // Solde disponible = paiements encaissés (hors commission) - versements déjà demandés ou payés
-    const { data: bookings } = await supabaseAdmin
-      .from("bookings")
-      .select("id")
-      .eq("caravan_id", data.caravanId);
-    const bookingIds = (bookings ?? []).map((b) => b.id);
-    const { data: payments } = bookingIds.length
-      ? await supabaseAdmin
-          .from("payments")
-          .select("amount_fcfa, commission_fcfa")
-          .in("booking_id", bookingIds)
-          .eq("status", "paid")
-      : { data: [] as { amount_fcfa: number; commission_fcfa: number }[] };
-    const { data: payouts } = await supabaseAdmin
-      .from("payouts")
-      .select("amount_fcfa")
-      .eq("caravan_id", data.caravanId)
-      .in("status", ["requested", "approved", "paid"]);
-
-    const net = (payments ?? []).reduce((a, p) => a + p.amount_fcfa - p.commission_fcfa, 0);
-    const alreadyRequested = (payouts ?? []).reduce((a, p) => a + p.amount_fcfa, 0);
-    const available = net - alreadyRequested;
-    if (data.amount > available) {
-      throw new Error(
-        `Montant supérieur au solde disponible (${Math.max(available, 0).toLocaleString("fr-FR")} FCFA)`,
-      );
+    const byMonth = new Map<string, number>();
+    const byDay = new Map<string, { count: number; wave: number; orange: number; other: number; total: number }>();
+    for (const r of paid) {
+      byMethod.set(r.method, (byMethod.get(r.method) ?? 0) + r.amount);
+      const mk = monthKey(r.date);
+      byMonth.set(mk, (byMonth.get(mk) ?? 0) + r.amount);
+      const dk = r.date.slice(0, 10);
+      const day = byDay.get(dk) ?? { count: 0, wave: 0, orange: 0, other: 0, total: 0 };
+      day.count += 1;
+      day.total += r.amount;
+      if (r.method === "wave") day.wave += r.amount;
+      else if (r.method === "orange") day.orange += r.amount;
+      else day.other += r.amount;
+      byDay.set(dk, day);
     }
 
-    const { error } = await supabaseAdmin.from("payouts").insert({
-      organizer_id: organizerId,
-      caravan_id: data.caravanId,
-      amount_fcfa: data.amount,
-      method: data.method,
-      status: "requested",
-    } as never);
-    if (error) throw new Error(error.message);
-    return { ok: true };
-  });
+    // Six derniers mois, y compris les mois sans recette.
+    const months: { label: string; amount: number }[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+      const key = monthKey(d.toISOString());
+      months.push({ label: monthLabel(key), amount: byMonth.get(key) ?? 0 });
+    }
 
-export const organizerHistory = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const { requirePermission } = await import("@/lib/dash.server");
-    const supabase = context.supabase;
-    const organizerId = (await requirePermission(supabase, context.userId, "passengers")).organizerId;
-
-    const [caravans, reviews] = await Promise.all([
-      supabase
-        .from("caravans")
-        .select(
-          `id, from_label, to_label, departure_at, total_seats, seats_left, status,
-           bookings(amount_fcfa, status)`,
-        )
-        .eq("organizer_id", organizerId)
-        .in("status", ["completed", "cancelled"])
-        .order("departure_at", { ascending: false }),
-      supabase
-        .from("reviews")
-        .select("caravan_id, rating, status")
-        .eq("organizer_id", organizerId)
-        .eq("status", "published"),
-    ]);
-    for (const r of [caravans, reviews]) if (r.error) throw new Error(r.error.message);
-
-    const publishedReviews = reviews.data ?? [];
-    const rows = (caravans.data ?? []).map((c) => {
-      const revenue = (c.bookings ?? [])
-        .filter((b) => b.status === "confirmed" || b.status === "pending")
-        .reduce((a, b) => a + b.amount_fcfa, 0);
-      const forCaravan = publishedReviews.filter((r) => r.caravan_id === c.id);
-      const rating = forCaravan.length
-        ? Math.round((forCaravan.reduce((a, r) => a + r.rating, 0) / forCaravan.length) * 10) / 10
-        : 0;
+    const departures = (caravans.data ?? []).slice(0, 30).map((c) => {
+      const cBookings = bookings.filter((b) => b.caravan_id === c.id);
+      const cPaid = paid.filter((r) => cBookings.some((b) => b.id === r.id));
       return {
         id: c.id,
-        route: `${c.from_label} → ${c.to_label}`,
+        route: routeOf(c),
         departureAt: c.departure_at,
+        status: c.status,
+        seatsSold: cBookings.filter((b) => b.status === "confirmed").reduce((a, b) => a + b.seats, 0),
         capacity: c.total_seats,
-        booked: c.total_seats - c.seats_left,
-        revenue,
-        status: c.status as "completed" | "cancelled",
-        rating,
-        reviewCount: forCaravan.length,
+        amount: sum(cPaid),
       };
     });
 
     return {
-      caravans: rows,
       totals: {
-        count: rows.length,
-        revenue: rows.reduce((a, r) => a + r.revenue, 0),
-        avgRating: publishedReviews.length
-          ? Math.round(
-              (publishedReviews.reduce((a, r) => a + r.rating, 0) / publishedReviews.length) * 10,
-            ) / 10
-          : 0,
+        total: sum(paid),
+        today: sum(paid.filter((r) => r.date.slice(0, 10) === todayKey)),
+        month: sum(paid.filter((r) => monthKey(r.date) === thisMonth)),
+        pending: sum(rows.filter((r) => r.status === "pending")),
+        refunded: sum(rows.filter((r) => r.status === "refunded")),
+        refundedCount: rows.filter((r) => r.status === "refunded").length,
       },
+      byMethod: [...byMethod.entries()].map(([method, amount]) => ({ method, amount })),
+      months,
+      days: [...byDay.entries()]
+        .sort((a, b) => b[0].localeCompare(a[0]))
+        .slice(0, 14)
+        .map(([date, v]) => ({ date, ...v })),
+      departures,
+      payments: rows.slice(0, 40),
     };
   });
 
