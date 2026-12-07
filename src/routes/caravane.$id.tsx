@@ -496,7 +496,7 @@ function CaravaneDetail() {
 
         {/* Point de montée : même choix que dans l'étape de paiement */}
         {stopsCount > 0 && (
-          <section aria-label="Point de montée" className="rounded-[18px] border border-border bg-card p-4">
+          <section id="montee" aria-label="Point de montée" className="scroll-mt-4 rounded-[18px] border border-border bg-card p-4">
             <h2 className="text-sm font-extrabold tracking-tight">Où montez-vous ?</h2>
             <p className="mt-0.5 text-xs font-semibold text-muted-foreground">
               Le prix dépend de votre arrêt de montée.
@@ -752,7 +752,30 @@ function CaravaneDetail() {
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-muted-foreground">
                     <span className="flex items-center gap-1"><CalendarDays className="size-3.5" /> {caravane.date}</span>
                     <span className="flex items-center gap-1 font-extrabold text-foreground"><Clock className="size-3.5" /> {caravane.time}</span>
-                    <span className="flex min-w-0 items-center gap-1 truncate"><MapPin className="size-3.5" /> {caravane.pickup}</span>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-dashed border-border pt-3">
+                    <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                      <MapPin className="size-3.5 shrink-0" />
+                      <span className="truncate">
+                        Montée :{" "}
+                        <span className="font-extrabold text-foreground">{selectedStop ? selectedStop.city : caravane.from}</span>
+                        {" · "}
+                        {selectedStop ? selectedStop.pickup : caravane.pickup}
+                        {selectedStop?.time_offset ? ` · ~${selectedStop.time_offset}` : ""}
+                      </span>
+                    </span>
+                    {stopsCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          setTimeout(() => document.getElementById("montee")?.scrollIntoView({ behavior: "smooth" }), 250);
+                        }}
+                        className="shrink-0 text-xs font-extrabold text-[#8A6400] hover:underline"
+                      >
+                        Changer
+                      </button>
+                    )}
                   </div>
                   {isLayoutAvailable && selectedSeats.length > 0 && (
                     <div className="mt-3 flex items-center justify-between gap-2 border-t border-dashed border-border pt-3">
@@ -800,112 +823,6 @@ function CaravaneDetail() {
                       >
                         <Plus className="size-4" />
                       </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Point d'embarquement (Montée) */}
-                {caravane.stops && caravane.stops.length > 0 && (
-                  <div className="rounded-2xl border border-border/70 p-4 bg-card space-y-3 shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="size-8 rounded-xl bg-kb-ink text-kb-yellow flex items-center justify-center">
-                          <MapPin className="size-4" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-bold text-foreground">Point d'embarquement (Montée)</p>
-                          <p className="text-[11px] text-muted-foreground">Où prenez-vous le bus ?</p>
-                        </div>
-                      </div>
-                      {selectedStop && (
-                        <span className="rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-black px-2 py-0.5 border border-emerald-500/30">
-                          Tarif réduit
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="space-y-2.5 pt-2">
-                      <label
-                        onClick={() => setSelectedStopId(null)}
-                        className={cn(
-                          "group flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition-all",
-                          selectedStopId === null
-                            ? "border-kb-ink bg-[#F3F4F6] ring-1 ring-kb-ink"
-                            : "border-border/60 bg-card hover:border-border hover:shadow-sm"
-                        )}
-                      >
-                        <div className="flex items-center gap-3.5 min-w-0">
-                          <div
-                            className={cn(
-                              "size-5 rounded-full border-[1.5px] flex items-center justify-center shrink-0 transition-colors",
-                              selectedStopId === null ? "border-kb-ink bg-kb-ink" : "border-muted-foreground/30 group-hover:border-kb-ink/50"
-                            )}
-                          >
-                            {selectedStopId === null && <div className="size-2 rounded-full bg-kb-yellow" />}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-[13px] font-bold text-foreground truncate">
-                              {caravane.from} (Départ principal)
-                            </p>
-                            <p className="text-xs text-muted-foreground truncate mt-0.5">{caravane.pickup}</p>
-                          </div>
-                        </div>
-                        <span className="text-[13px] font-black text-foreground shrink-0 ml-3">
-                          {formatPrice(caravane.price)} FCFA
-                        </span>
-                      </label>
-
-                      {caravane.stops.map((stop) => {
-                        const isSelected = selectedStopId === stop.id;
-                        const diff = caravane.price - stop.price_fcfa;
-                        return (
-                          <label
-                            key={stop.id}
-                            onClick={() => setSelectedStopId(stop.id)}
-                            className={cn(
-                              "group flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition-all",
-                              isSelected
-                                ? "border-kb-ink bg-[#F3F4F6] ring-1 ring-kb-ink"
-                                : "border-border/60 bg-card hover:border-border hover:shadow-sm"
-                            )}
-                          >
-                            <div className="flex items-center gap-3.5 min-w-0">
-                              <div
-                                className={cn(
-                                  "size-5 rounded-full border-[1.5px] flex items-center justify-center shrink-0 transition-colors",
-                                  isSelected ? "border-kb-ink bg-kb-ink" : "border-muted-foreground/30 group-hover:border-kb-ink/50"
-                                )}
-                              >
-                                {isSelected && <div className="size-2 rounded-full bg-kb-yellow" />}
-                              </div>
-                              <div className="min-w-0 space-y-1">
-                                <p className="text-[13px] font-bold text-foreground truncate flex items-center gap-2 flex-wrap">
-                                  <span>{stop.city}</span>
-                                  {diff > 0 && (
-                                    <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded-md border border-emerald-500/20">
-                                      -{formatPrice(diff)} F
-                                    </span>
-                                  )}
-                                </p>
-                                <div className="flex items-center gap-2 text-xs text-muted-foreground truncate">
-                                  <span>{stop.pickup}</span>
-                                  {stop.time_offset && (
-                                    <>
-                                      <span className="w-1 h-1 rounded-full bg-border" />
-                                      <span className="inline-flex items-center gap-1 text-amber-800 font-semibold">
-                                        <Clock className="size-3" /> ~{stop.time_offset}
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                            <span className="text-[13px] font-extrabold text-foreground shrink-0 ml-3">
-                              {formatPrice(stop.price_fcfa)} FCFA
-                            </span>
-                          </label>
-                        );
-                      })}
                     </div>
                   </div>
                 )}
