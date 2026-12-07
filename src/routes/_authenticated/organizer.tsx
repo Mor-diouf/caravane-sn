@@ -1,80 +1,100 @@
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ShieldAlert } from "lucide-react";
+import type { ReactNode } from "react";
+import { Lock, ShieldAlert } from "lucide-react";
 import { OrgShell } from "@/components/organizer/OrgShell";
+import { permissionForPath } from "@/components/organizer/nav";
+import { KingBusWordmark } from "@/components/KingBusWordmark";
 import { accessQuery } from "@/lib/dash-queries";
+import { can, PERMISSION_LABELS, ROLE_LABELS } from "@/lib/staff-roles";
 
 export const Route = createFileRoute("/_authenticated/organizer")({
   component: OrganizerLayout,
 });
 
+function Notice({ icon, title, children, action }: { icon: ReactNode; title: string; children: ReactNode; action: ReactNode }) {
+  return (
+    <div className="max-w-md rounded-[24px] bg-white p-8 text-center shadow-[0_10px_30px_rgba(14,15,19,0.08)]">
+      <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-kb-ink text-kb-yellow">{icon}</span>
+      <h1 className="mt-4 text-lg font-extrabold tracking-tight text-[#121317]">{title}</h1>
+      <p className="mt-2 text-sm leading-relaxed text-[#5B6070]">{children}</p>
+      <div className="mt-6">{action}</div>
+    </div>
+  );
+}
+
+const yellowButton =
+  "inline-flex h-11 items-center justify-center rounded-[14px] bg-kb-yellow px-5 text-sm font-extrabold text-kb-ink";
+
+function FullPage({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid min-h-screen place-items-center bg-kb-ink p-6">
+      <div className="flex flex-col items-center gap-8">
+        <span className="text-[30px]">
+          <KingBusWordmark />
+        </span>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function OrganizerLayout() {
   const { data, isLoading } = useQuery(accessQuery());
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   if (isLoading) {
     return (
-      <div className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">
-        Chargement de votre espace organisateur…
+      <div className="grid min-h-screen place-items-center bg-kb-ink text-sm font-semibold text-kb-mute">
+        Chargement de l'espace King-Bus…
       </div>
     );
   }
 
-  if (data?.organizerId && data.organizerStatus === "pending" && !data?.isAdmin && !data?.roles?.includes("organizer")) {
-    return (
-      <div className="grid min-h-screen place-items-center bg-background p-6">
-        <div className="max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-lifted">
-          <ShieldAlert className="mx-auto size-8 text-primary-accent" />
-          <h1 className="mt-4 text-lg font-extrabold tracking-tight">
-            Demande en cours
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Votre demande pour devenir organisateur est en cours de traitement par l'administration. Veuillez patienter jusqu'à sa validation.
-          </p>
-          <Link
-            to="/profil"
-            className="mt-6 inline-flex h-10 items-center rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground"
-          >
-            Retour au profil
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  const role = data?.staffRole ?? null;
 
-  const allowed = Boolean(
-    data?.isAdmin || data?.isOrganizer || data?.roles?.includes("organizer")
-  );
-  if (!allowed) {
+  if (!role) {
     return (
-      <div className="grid min-h-screen place-items-center bg-background p-6">
-        <div className="max-w-md rounded-3xl border border-border bg-card p-8 text-center shadow-lifted">
-          <img
-            src="/images/king-bus/logo.jpg"
-            alt="KING-BUS"
-            className="size-14 mx-auto rounded-2xl object-cover mb-2 border border-primary/40 shadow-sm"
-          />
-          <h1 className="mt-3 text-lg font-black tracking-tight text-foreground">
-            Portail Réservé aux Équipes King-Bus
-          </h1>
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            Cet espace d'exploitation est strictement réservé à la direction, aux chefs d'agence de Dakar & Ziguinchor, et aux contrôleurs d'embarquement de King-Bus 2.0.
-          </p>
-          <div className="mt-6 flex flex-col gap-2">
-            <Link
-              to="/"
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-primary px-4 text-xs font-black text-black shadow-md hover:brightness-110"
-            >
+      <FullPage>
+        <Notice
+          icon={<ShieldAlert className="size-6" />}
+          title="Espace réservé à l'équipe King-Bus"
+          action={
+            <Link to="/" className={yellowButton}>
               Retour à l'accueil
             </Link>
-          </div>
-        </div>
-      </div>
+          }
+        >
+          Cet espace sert à la direction, aux chefs d'agence, aux contrôleurs et à la comptabilité. Si vous faites
+          partie de l'équipe, demandez à la direction de vous ajouter depuis la page « Équipe ».
+        </Notice>
+      </FullPage>
     );
   }
+
+  const needed = permissionForPath(pathname);
+  const denied = needed !== null && !can(role, needed);
 
   return (
     <OrgShell>
-      <Outlet />
+      {denied ? (
+        <div className="grid min-h-[60vh] place-items-center">
+          <Notice
+            icon={<Lock className="size-6" />}
+            title="Accès réservé"
+            action={
+              <Link to="/organizer/dashboard" className={yellowButton}>
+                Retour à Aujourd'hui
+              </Link>
+            }
+          >
+            Votre rôle « {ROLE_LABELS[role]} » ne permet pas de {PERMISSION_LABELS[needed]}. Adressez-vous à la
+            direction si vous en avez besoin.
+          </Notice>
+        </div>
+      ) : (
+        <Outlet />
+      )}
     </OrgShell>
   );
 }

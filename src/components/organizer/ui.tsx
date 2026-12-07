@@ -15,8 +15,8 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 pb-6">
       <div className="min-w-0">
-        <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+        <h1 className="font-brand text-2xl font-black italic tracking-tight text-[#121317] sm:text-3xl">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-[#5B6070]">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -41,16 +41,16 @@ export function Panel({
   return (
     <section
       className={cn(
-        "rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgba(16,24,40,0.04)]",
+        "rounded-[20px] bg-white shadow-[0_1px_3px_rgba(14,15,19,0.06)]",
         className,
       )}
     >
       {(title || actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF0F3] px-5 py-4">
           <div className="min-w-0">
-            {title && <h2 className="text-sm font-bold tracking-tight">{title}</h2>}
+            {title && <h2 className="text-sm font-extrabold tracking-tight text-[#121317]">{title}</h2>}
             {description && (
-              <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+              <p className="mt-0.5 text-xs text-[#5B6070]">{description}</p>
             )}
           </div>
           {actions}
@@ -78,7 +78,7 @@ export function KpiCard({
 }) {
   const up = !trend?.startsWith("-");
   return (
-    <div className="rounded-2xl border border-border bg-card p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-shadow hover:shadow-ambient">
+    <div className="rounded-[20px] bg-white p-5 shadow-[0_1px_3px_rgba(14,15,19,0.06)]">
       <div className="flex items-start justify-between gap-3">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {title}
@@ -86,7 +86,7 @@ export function KpiCard({
         <span
           className={cn(
             "grid size-9 shrink-0 place-items-center rounded-xl",
-            accent === "brand" && "bg-brand-soft text-primary",
+            accent === "brand" && "bg-kb-ink text-kb-yellow",
             accent === "mint" && "bg-mint/12 text-mint",
             accent === "info" && "bg-info/10 text-info",
             accent === "warning" && "bg-warning/12 text-warning",
@@ -95,7 +95,7 @@ export function KpiCard({
           <Icon className="size-4" />
         </span>
       </div>
-      <p className="mt-3 truncate text-2xl font-extrabold tracking-tight">{value}</p>
+      <p className="mt-3 truncate text-2xl font-black tracking-tight text-[#121317]">{value}</p>
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
         {secondary && <p className="text-xs text-muted-foreground">{secondary}</p>}
         {trend && (
@@ -135,7 +135,7 @@ export function StatusPill({ status }: { status: Status }) {
 
 export function Avatar({ initials }: { initials: string }) {
   return (
-    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-[11px] font-black text-primary">
+    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-kb-ink text-[11px] font-black text-kb-yellow">
       {initials}
     </span>
   );
@@ -143,21 +143,21 @@ export function Avatar({ initials }: { initials: string }) {
 
 export function ProBadge() {
   return (
-    <span className="inline-flex items-center gap-1 rounded-md bg-mint/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-mint">
+    <span className="inline-flex items-center gap-1 rounded-md bg-kb-yellow px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-kb-ink">
       Pro
     </span>
   );
 }
 
-export function InsightBanner({ message }: { message: string }) {
+export function InsightBanner({ message, title = "À surveiller" }: { message: string; title?: string }) {
   return (
-    <div className="flex items-start gap-3 rounded-2xl border border-info/20 bg-info/5 p-4">
-      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-info/10 text-info">
+    <div className="flex items-start gap-3 rounded-[20px] bg-kb-ink p-4 text-white">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-kb-yellow text-kb-ink">
         <Sparkles className="size-4" />
       </span>
       <div className="min-w-0">
-        <p className="text-sm font-bold">Caravane Intelligence</p>
-        <p className="mt-0.5 text-sm leading-snug text-muted-foreground">{message}</p>
+        <p className="text-sm font-extrabold text-kb-yellow">{title}</p>
+        <p className="mt-0.5 text-sm leading-snug text-white/75">{message}</p>
       </div>
     </div>
   );
@@ -174,10 +174,10 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
-      <span className="grid size-12 place-items-center rounded-2xl bg-muted text-muted-foreground">
+      <span className="grid size-12 place-items-center rounded-2xl bg-[#F3F4F6] text-[#5B6070]">
         <Icon className="size-5" />
       </span>
-      <p className="max-w-sm text-sm text-muted-foreground">{message}</p>
+      <p className="max-w-sm text-sm text-[#5B6070]">{message}</p>
       {cta}
     </div>
   );
@@ -185,11 +185,11 @@ export function EmptyState({
 
 export function ProgressBar({ value, tone = "brand" }: { value: number; tone?: "brand" | "mint" | "warning" }) {
   return (
-    <span className="block h-2 w-full overflow-hidden rounded-full bg-muted">
+    <span className="block h-2 w-full overflow-hidden rounded-full bg-[#EEF0F3]">
       <span
         className={cn(
           "block h-full rounded-full transition-[width] duration-700",
-          tone === "brand" && "bg-gradient-primary",
+          tone === "brand" && "bg-kb-yellow",
           tone === "mint" && "bg-mint",
           tone === "warning" && "bg-warning",
         )}

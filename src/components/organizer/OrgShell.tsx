@@ -1,40 +1,16 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
-import {
-  Armchair,
-  BarChart3,
-  Bell,
-  Bus,
-  Crown,
-  FileText,
-  HelpCircle,
-  History,
-  LayoutDashboard,
-  Megaphone,
-  Menu,
-  QrCode,
-  Search,
-  Settings,
-  Star,
-  Ticket,
-  Users,
-  UsersRound,
-  Wallet,
-  X,
-  LogOut,
-  ArrowLeft,
-} from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, Bell, LogOut, Menu, MoreHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import { accessQuery } from "@/lib/dash-queries";
+import { accessQuery, orgBookingsQuery } from "@/lib/dash-queries";
 import { dateTimeFr, initialsOf } from "@/lib/dash-shared";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { can, ROLE_LABELS } from "@/lib/staff-roles";
+import { KingBusWordmark } from "@/components/KingBusWordmark";
+import { MOBILE_PRIORITY, NAV_GROUPS, NAV_ITEMS, type NavItem } from "@/components/organizer/nav";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,89 +20,60 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-type NavItem = {
-  label: string;
-  icon: ComponentType<{ className?: string }>;
-  to: string;
-  pro?: boolean;
-};
-
-const navGroups: Array<{ title: string; items: NavItem[] }> = [
-  {
-    title: "Direction & Lignes",
-    items: [
-      { label: "Tableau de bord", icon: LayoutDashboard, to: "/organizer/dashboard" },
-      { label: "Lignes & Départs", icon: Bus, to: "/organizer/caravans" },
-      { label: "Réservations", icon: Ticket, to: "/organizer/bookings" },
-      { label: "Manifeste Passagers", icon: Users, to: "/organizer/passengers" },
-    ],
-  },
-  {
-    title: "Opérations & Gares",
-    items: [
-      { label: "Scanner Embarquement", icon: QrCode, to: "/organizer/scanner" },
-      { label: "Recettes & Caisse", icon: Wallet, to: "/organizer/payments" },
-      { label: "Avis Voyageurs", icon: Star, to: "/organizer/reputation" },
-      { label: "Équipe & Contrôleurs", icon: UsersRound, to: "/organizer/team" },
-    ],
-  },
-  {
-    title: "Configuration",
-    items: [
-      { label: "Studio Bus (plans & modèles)", icon: Armchair, to: "/organizer/studio" },
-      { label: "Paramètres Agence", icon: Settings, to: "/organizer/settings" },
-    ],
-  },
-];
-
-const mobileNav: NavItem[] = [
-  { label: "Bord", icon: LayoutDashboard, to: "/organizer/dashboard" },
-  { label: "Lignes", icon: Bus, to: "/organizer/caravans" },
-  { label: "Scanner", icon: QrCode, to: "/organizer/scanner" },
-  { label: "Passagers", icon: Users, to: "/organizer/passengers" },
-  { label: "Caisse", icon: Wallet, to: "/organizer/payments" },
-];
-
-function OrgLogo() {
-  return (
-    <img
-      src="/images/king-bus/logo.jpg"
-      alt="KING-BUS 2.0"
-      className="size-9 shrink-0 rounded-xl object-cover bg-white border border-primary/40 shadow-sm"
-    />
-  );
+/** Réservations en attente de validation (badge du menu). */
+function usePendingCount(enabled: boolean) {
+  const { data } = useQuery({ ...orgBookingsQuery(), enabled, staleTime: 30_000 });
+  return enabled ? (data ?? []).filter((b) => b.status === "pending").length : 0;
 }
+
+function useAllowedItems() {
+  const { data: access } = useQuery(accessQuery());
+  const role = access?.staffRole ?? null;
+  return {
+    access,
+    role,
+    groups: NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(role, i.permission)) })).filter(
+      (g) => g.items.length > 0,
+    ),
+  };
+}
+
+const isActive = (pathname: string, to: string) => pathname === to || pathname.startsWith(to + "/");
 
 function NavList({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { groups, role } = useAllowedItems();
+  const pending = usePendingCount(can(role, "bookings"));
 
   return (
     <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-6">
-      {navGroups.map((group) => (
+      {groups.map((group) => (
         <div key={group.title}>
-          <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-brand-foreground/40">
-            {group.title}
-          </p>
+          <p className="px-3 pb-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-white/40">{group.title}</p>
           <ul className="space-y-1">
             {group.items.map((item) => {
-              const active = pathname === item.to;
+              const active = isActive(pathname, item.to);
               return (
                 <li key={item.to}>
                   <Link
                     to={item.to}
                     onClick={onNavigate}
                     className={cn(
-                      "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
-                      active
-                        ? "bg-brand-foreground/12 text-brand-foreground"
-                        : "text-brand-foreground/65 hover:bg-brand-foreground/8 hover:text-brand-foreground",
+                      "flex items-center gap-3 rounded-[14px] px-3 py-2.5 text-[13px] font-bold transition-colors",
+                      active ? "bg-kb-yellow text-kb-ink" : "text-white/70 hover:bg-white/8 hover:text-white",
                     )}
                   >
                     <item.icon className="size-4 shrink-0" />
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                    {item.pro && (
-                      <span className="shrink-0 rounded-md bg-mint/20 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-mint">
-                        Pro
+                    {item.to === "/organizer/bookings" && pending > 0 && (
+                      <span
+                        className={cn(
+                          "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[10px] font-extrabold",
+                          active ? "bg-kb-ink text-kb-yellow" : "bg-kb-yellow text-kb-ink",
+                        )}
+                        title={`${pending} réservation(s) à valider`}
+                      >
+                        {pending}
                       </span>
                     )}
                   </Link>
@@ -141,21 +88,20 @@ function NavList({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
 }
 
 function SidebarInner({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
-  const access = useQuery(accessQuery());
+  const { access, role } = useAllowedItems();
   return (
-    <div className="flex h-full flex-col bg-brand text-brand-foreground">
-      <div className="flex items-center gap-3 px-5 py-5 border-b border-brand-foreground/10">
-        <OrgLogo />
-        <div className="min-w-0">
-          <p className="truncate text-sm font-black tracking-tight flex items-center gap-1.5">
-            KING-BUS <span className="text-primary text-[10px] font-bold px-1 rounded bg-primary/20">2.0</span>
-          </p>
-          <p className="truncate text-[11px] text-brand-foreground/60 font-semibold">
-            {access.data?.organizerName ?? "Portail Exploitation"}
-          </p>
-        </div>
+    <div className="flex h-full flex-col bg-kb-ink text-white">
+      <div className="px-5 pb-5 pt-6">
+        <Link to="/organizer/dashboard" onClick={onNavigate} className="block text-[26px]" aria-label="Espace King-Bus">
+          <KingBusWordmark />
+        </Link>
+        <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.14em] text-kb-mute">Espace équipe</p>
       </div>
       <NavList onNavigate={onNavigate} />
+      <div className="border-t border-white/10 px-5 py-4">
+        <p className="truncate text-[13px] font-bold">{access?.fullName || "Membre de l'équipe"}</p>
+        <p className="text-[11px] font-semibold text-kb-yellow">{role ? ROLE_LABELS[role] : "—"}</p>
+      </div>
     </div>
   );
 }
@@ -180,37 +126,24 @@ function NotificationBell() {
     <Popover>
       <PopoverTrigger
         aria-label="Notifications"
-        className="relative grid size-9 place-items-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:text-foreground"
+        className="relative grid size-10 place-items-center rounded-[12px] bg-white text-[#121317] shadow-[0_1px_3px_rgba(14,15,19,0.08)]"
       >
         <Bell className="size-4" />
-        {unread > 0 && <span className="absolute right-2 top-2 size-1.5 rounded-full bg-danger" />}
+        {unread > 0 && <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-kb-yellow ring-2 ring-white" />}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
-        <p className="border-b border-border px-4 py-3 text-sm font-bold">Notifications</p>
+      <PopoverContent align="end" className="w-80 rounded-2xl p-0">
+        <p className="border-b border-border px-4 py-3 text-sm font-extrabold">Notifications</p>
         {items.length === 0 ? (
-          <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-            Aucune notification pour le moment.
-          </p>
+          <p className="px-4 py-6 text-center text-xs text-muted-foreground">Aucune notification pour le moment.</p>
         ) : (
           <ul className="max-h-80 divide-y divide-border overflow-y-auto">
             {items.map((n) => (
               <li key={n.id} className="flex gap-3 px-4 py-3">
-                <span
-                  className={cn(
-                    "mt-1.5 size-2 shrink-0 rounded-full",
-                    n.kind === "payment" && "bg-success",
-                    n.kind === "departure" && "bg-warning",
-                    n.kind === "review" && "bg-info",
-                    n.kind === "dispute" && "bg-danger",
-                    !["payment", "departure", "review", "dispute"].includes(n.kind) && "bg-info",
-                  )}
-                />
+                <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.read_at ? "bg-[#D5D8DF]" : "bg-kb-yellow")} />
                 <span className="min-w-0">
-                  <span className="block text-sm font-semibold leading-tight">{n.title}</span>
+                  <span className="block text-sm font-bold leading-tight">{n.title}</span>
                   <span className="block truncate text-xs text-muted-foreground">{n.body}</span>
-                  <span className="block text-[11px] text-muted-foreground/70">
-                    {dateTimeFr(n.created_at)}
-                  </span>
+                  <span className="block text-[11px] text-muted-foreground/70">{dateTimeFr(n.created_at)}</span>
                 </span>
               </li>
             ))}
@@ -221,14 +154,51 @@ function NotificationBell() {
   );
 }
 
-export function OrgShell({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const access = useQuery(accessQuery());
-  const ownerName = access.data?.fullName || "Organisateur";
-
+function MobileBar({ onMore }: { onMore: () => void }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { role } = useAllowedItems();
+  const allowed = MOBILE_PRIORITY.map((to) => NAV_ITEMS.find((i) => i.to === to))
+    .filter((i): i is NavItem => !!i && can(role, i.permission))
+    .slice(0, 4);
 
   return (
-    <div className="min-h-screen bg-background">
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E3E5EA] bg-white px-2 pb-[max(env(safe-area-inset-bottom),8px)] pt-2 lg:hidden">
+      <ul className="mx-auto grid max-w-md" style={{ gridTemplateColumns: `repeat(${allowed.length + 1}, minmax(0, 1fr))` }}>
+        {allowed.map((item) => {
+          const active = isActive(pathname, item.to);
+          return (
+            <li key={item.to}>
+              <Link to={item.to} className="flex flex-col items-center gap-1 py-1 text-[10px] font-extrabold text-[#5B6070]">
+                <span className={cn("grid h-8 w-12 place-items-center rounded-full", active && "bg-kb-yellow text-kb-ink")}>
+                  <item.icon className="size-5" />
+                </span>
+                <span className={cn(active && "text-kb-ink")}>{item.short}</span>
+              </Link>
+            </li>
+          );
+        })}
+        <li>
+          <button type="button" onClick={onMore} className="flex w-full flex-col items-center gap-1 py-1 text-[10px] font-extrabold text-[#5B6070]">
+            <span className="grid h-8 w-12 place-items-center rounded-full">
+              <MoreHorizontal className="size-5" />
+            </span>
+            Plus
+          </button>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
+export function OrgShell({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { access, role } = useAllowedItems();
+  const name = access?.fullName || "Membre de l'équipe";
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const current = NAV_ITEMS.find((i) => isActive(pathname, i.to));
+
+  return (
+    <div className="min-h-screen bg-[#F3F4F6] text-[#121317]">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block">
         <SidebarInner />
       </aside>
@@ -239,14 +209,14 @@ export function OrgShell({ children }: { children: ReactNode }) {
             type="button"
             aria-label="Fermer le menu"
             onClick={() => setOpen(false)}
-            className="absolute inset-0 bg-brand/50 backdrop-blur-sm"
+            className="absolute inset-0 bg-kb-ink/60"
           />
-          <div className="absolute inset-y-0 left-0 w-72 shadow-lifted">
+          <div className="absolute inset-y-0 left-0 w-72 shadow-2xl">
             <button
               type="button"
               aria-label="Fermer"
               onClick={() => setOpen(false)}
-              className="absolute right-3 top-4 z-10 grid size-8 place-items-center rounded-lg text-brand-foreground/70"
+              className="absolute right-3 top-5 z-10 grid size-9 place-items-center rounded-xl bg-white/10 text-white"
             >
               <X className="size-4" />
             </button>
@@ -256,62 +226,47 @@ export function OrgShell({ children }: { children: ReactNode }) {
       )}
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 border-b border-border bg-surface-blur backdrop-blur-xl">
-          <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
+        <header className="sticky top-0 z-30 bg-[#F3F4F6]/90 backdrop-blur-xl">
+          <div className="mx-auto flex max-w-[1400px] items-center gap-3 px-4 py-3 sm:px-6">
             <button
               type="button"
               aria-label="Ouvrir le menu"
               onClick={() => setOpen(true)}
-              className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-card lg:hidden"
+              className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-kb-ink text-white lg:hidden"
             >
               <Menu className="size-4" />
             </button>
-
-            <label className="relative hidden min-w-0 flex-1 items-center sm:flex">
-              <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
-              <span className="sr-only">Recherche globale</span>
-              <input
-                type="search"
-                placeholder="Rechercher une caravane, un étudiant, un billet…"
-                className="h-9 w-full max-w-md rounded-xl border border-border bg-card pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring/40"
-              />
-            </label>
+            <p className="min-w-0 truncate text-sm font-extrabold lg:hidden">{current?.label ?? "Espace King-Bus"}</p>
 
             <div className="ml-auto flex items-center gap-2">
-              <button
-                type="button"
-                aria-label="Aide"
-                className="hidden size-9 place-items-center rounded-xl border border-border bg-card text-muted-foreground sm:grid"
-              >
-                <HelpCircle className="size-4" />
-              </button>
               <NotificationBell />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button className="flex items-center gap-2 rounded-xl border border-border bg-card px-2 py-1.5 transition-colors hover:bg-muted text-left">
-                    <span className="grid size-7 place-items-center rounded-lg bg-brand text-[10px] font-black text-brand-foreground">
-                      {initialsOf(ownerName)}
+                  <button className="flex items-center gap-2 rounded-[12px] bg-white px-2 py-1.5 text-left shadow-[0_1px_3px_rgba(14,15,19,0.08)]">
+                    <span className="grid size-7 place-items-center rounded-lg bg-kb-ink text-[10px] font-extrabold text-kb-yellow">
+                      {initialsOf(name)}
                     </span>
                     <span className="hidden min-w-0 leading-tight sm:block">
-                      <span className="block truncate text-xs font-bold">{ownerName}</span>
-                      <span className="block truncate text-[10px] text-muted-foreground">
-                        {access.data?.organizerName ?? "Mon amicale"}
-                      </span>
+                      <span className="block max-w-40 truncate text-xs font-extrabold">{name}</span>
+                      <span className="block text-[10px] font-bold text-[#5B6070]">{role ? ROLE_LABELS[role] : ""}</span>
                     </span>
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuLabel>Mon Compte</DropdownMenuLabel>
+                <DropdownMenuContent align="end" className="w-56 rounded-2xl">
+                  <DropdownMenuLabel>
+                    <span className="block truncate">{name}</span>
+                    <span className="block text-xs font-semibold text-muted-foreground">{role ? ROLE_LABELS[role] : ""}</span>
+                  </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
-                    <Link to="/" className="cursor-pointer flex items-center gap-2">
+                    <Link to="/" className="flex cursor-pointer items-center gap-2">
                       <ArrowLeft className="size-4" />
                       Retour à l'application
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    className="cursor-pointer text-danger focus:text-danger focus:bg-danger/10 flex items-center gap-2"
+                    className="flex cursor-pointer items-center gap-2 text-danger focus:bg-danger/10 focus:text-danger"
                     onClick={async () => {
                       await supabase.auth.signOut();
                       window.location.href = "/";
@@ -326,25 +281,10 @@ export function OrgShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1400px] px-4 pb-28 pt-6 sm:px-6 lg:pb-12">{children}</main>
+        <main className="mx-auto max-w-[1400px] px-4 pb-28 pt-2 sm:px-6 lg:pb-12">{children}</main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface-blur px-2 py-2 backdrop-blur-xl lg:hidden">
-        <ul className="grid grid-cols-5">
-          {mobileNav.map((item) => (
-            <li key={item.to}>
-              <Link
-                to={item.to}
-                activeProps={{ className: "text-primary-accent" }}
-                className="flex flex-col items-center gap-1 rounded-lg py-1 text-[10px] font-semibold text-muted-foreground"
-              >
-                <item.icon className="size-5" />
-                {item.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <MobileBar onMore={() => setOpen(true)} />
     </div>
   );
 }
