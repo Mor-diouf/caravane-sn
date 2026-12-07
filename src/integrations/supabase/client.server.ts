@@ -4,6 +4,7 @@
 // For user-authenticated queries (with RLS), use the auth middleware instead.
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config';
 
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith('sb_publishable_') || value.startsWith('sb_secret_');
@@ -30,15 +31,12 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 }
 
 function createSupabaseAdminClient() {
-  const SUPABASE_URL =
-    process.env['SUPABASE_URL'] ||
-    process.env['VITE_SUPABASE_URL'] ||
-    "https://bgywpaicfbtpnxxjwfpu.supabase.co";
-  const SUPABASE_SERVICE_ROLE_KEY =
-    process.env['SUPABASE_SERVICE_ROLE_KEY'] ||
-    process.env['SUPABASE_PUBLISHABLE_KEY'] ||
-    process.env['VITE_SUPABASE_PUBLISHABLE_KEY'] ||
-    "sb_publishable_bCKoq7mskDyyreEBZEIVZQ_P8821EG1";
+  // Adresse fixe (voir ./config.ts) ; seule la clé secrète vient de l'environnement.
+  const secret = process.env['SUPABASE_SERVICE_ROLE_KEY'];
+  if (!secret) {
+    console.error('[Supabase] SUPABASE_SERVICE_ROLE_KEY manquante : les actions serveur vont échouer.');
+  }
+  const SUPABASE_SERVICE_ROLE_KEY = secret || SUPABASE_PUBLISHABLE_KEY;
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     global: {

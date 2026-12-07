@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "@/integrations/supabase/config";
 
 let _publicClient: SupabaseClient<Database> | null = null;
 
@@ -7,16 +8,9 @@ let _publicClient: SupabaseClient<Database> | null = null;
 export function createPublicClient() {
   if (_publicClient) return _publicClient;
 
-  const url =
-    process.env["SUPABASE_URL"] ||
-    process.env["VITE_SUPABASE_URL"] ||
-    "https://bgywpaicfbtpnxxjwfpu.supabase.co";
-
-  const key =
-    process.env["SUPABASE_PUBLISHABLE_KEY"] ||
-    process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
-    process.env["SUPABASE_ANON_KEY"] ||
-    "sb_publishable_bCKoq7mskDyyreEBZEIVZQ_P8821EG1";
+  // Valeurs fixes : les variables d'environnement de Vercel pointaient vers un ancien projet.
+  const url = SUPABASE_URL;
+  const key = SUPABASE_PUBLISHABLE_KEY;
 
   _publicClient = createClient<Database>(url, key, {
     auth: {
