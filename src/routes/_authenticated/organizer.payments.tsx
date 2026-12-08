@@ -52,7 +52,7 @@ function CashPage() {
         </p>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         <KpiCard title="Aujourd'hui" value={isLoading ? "…" : fcfa(totals?.today ?? 0)} icon={Banknote} />
         <KpiCard title="Ce mois-ci" value={isLoading ? "…" : fcfa(totals?.month ?? 0)} icon={CalendarDays} />
         <KpiCard
@@ -71,7 +71,7 @@ function CashPage() {
         />
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Panel
           className="xl:col-span-2"
           title="Recettes par mois"
@@ -121,7 +121,7 @@ function CashPage() {
                     <li key={m.method}>
                       <div className="flex items-center gap-3">
                         {isMethod(m.method) ? (
-                          <PaymentMark method={m.method} className="shrink-0" />
+                          <PaymentMark method={m.method} className="size-9" />
                         ) : (
                           <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#F3F4F6]">
                             <Wallet className="size-4 text-[#5B6070]" />
@@ -144,30 +144,30 @@ function CashPage() {
         </Panel>
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Panel title="Recettes par jour" description="Les 14 derniers jours avec des encaissements" bodyClassName="p-0">
           {(data?.days ?? []).length === 0 ? (
             <EmptyState icon={CalendarDays} message="Aucun encaissement pour le moment." />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] text-sm">
+              <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-[#EEF0F3] text-left text-[11px] uppercase tracking-wide text-[#5B6070]">
-                    <th className="px-5 py-3 font-bold">Jour</th>
+                    <th className="px-4 py-3 font-bold sm:px-5">Jour</th>
                     <th className="px-3 py-3 text-right font-bold">Paiements</th>
-                    <th className="px-3 py-3 text-right font-bold">Wave</th>
-                    <th className="px-3 py-3 text-right font-bold">Orange</th>
-                    <th className="px-5 py-3 text-right font-bold">Total</th>
+                    <th className="hidden px-3 py-3 text-right font-bold sm:table-cell xl:hidden 2xl:table-cell">Wave</th>
+                    <th className="hidden px-3 py-3 text-right font-bold sm:table-cell xl:hidden 2xl:table-cell">Orange</th>
+                    <th className="px-4 py-3 text-right font-bold sm:px-5">Total</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EEF0F3]">
                   {data!.days.map((d) => (
                     <tr key={d.date}>
-                      <td className="px-5 py-3 font-bold capitalize text-[#121317]">{dayFr(d.date)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 font-bold capitalize text-[#121317] sm:px-5">{dayFr(d.date)}</td>
                       <td className="px-3 py-3 text-right text-[#5B6070]">{d.count}</td>
-                      <td className="px-3 py-3 text-right text-[#5B6070]">{fcfa(d.wave)}</td>
-                      <td className="px-3 py-3 text-right text-[#5B6070]">{fcfa(d.orange + d.other)}</td>
-                      <td className="px-5 py-3 text-right font-black text-[#121317]">{fcfa(d.total)}</td>
+                      <td className="hidden whitespace-nowrap px-3 py-3 text-right text-[#5B6070] sm:table-cell xl:hidden 2xl:table-cell">{fcfa(d.wave)}</td>
+                      <td className="hidden whitespace-nowrap px-3 py-3 text-right text-[#5B6070] sm:table-cell xl:hidden 2xl:table-cell">{fcfa(d.orange + d.other)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-black text-[#121317] sm:px-5">{fcfa(d.total)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -182,7 +182,7 @@ function CashPage() {
           ) : (
             <ul className="max-h-[420px] divide-y divide-[#EEF0F3] overflow-y-auto">
               {data!.departures.map((d) => (
-                <li key={d.id} className="flex items-center gap-4 px-5 py-3">
+                <li key={d.id} className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-extrabold text-[#121317]">{d.route}</p>
                     <p className="text-xs text-[#5B6070]">
@@ -202,7 +202,31 @@ function CashPage() {
           {(data?.payments ?? []).length === 0 ? (
             <EmptyState icon={Wallet} message="Aucun paiement pour le moment." />
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <ul className="divide-y divide-[#EEF0F3] md:hidden">
+              {data!.payments.map((p) => {
+                const st = statusStyle[p.status] ?? statusStyle["pending"]!;
+                return (
+                  <li key={`m-${p.id}-${p.date}`} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-extrabold text-[#121317]">{p.passenger}</p>
+                        <p className="truncate text-xs text-[#5B6070]">{p.route}</p>
+                      </div>
+                      <span className="shrink-0 text-sm font-black text-[#121317]">{fcfa(p.amount)}</span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#5B6070]">
+                      <span className={cn("rounded-full px-2 py-0.5 font-extrabold", st.cls)}>{st.label}</span>
+                      <span>{methodLabels[p.method] ?? p.method}</span>
+                      <span>·</span>
+                      <span>{dateTimeFr(p.date)}</span>
+                      <span className="ml-auto font-mono">{p.reference}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[720px] text-sm">
                 <thead>
                   <tr className="border-b border-[#EEF0F3] text-left text-[11px] uppercase tracking-wide text-[#5B6070]">
@@ -235,6 +259,7 @@ function CashPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </Panel>
       </div>

@@ -2,11 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Building2, CreditCard, Image, Phone, Save, Sparkles } from "lucide-react";
+import { Building2, Image, Phone, Save, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, Panel } from "@/components/organizer/ui";
 import { orgSettingsQuery } from "@/lib/dash-queries";
 import { organizerUpdateSettings } from "@/lib/organizer.functions";
+import { BRAND } from "@/lib/brand";
 
 export const Route = createFileRoute("/_authenticated/organizer/settings")({
   head: () => ({ meta: [{ title: "Paramètres — Espace King-Bus" }] }),
@@ -89,7 +90,7 @@ function SettingsPage() {
         <p className="py-10 text-center text-sm text-muted-foreground">Chargement des paramètres…</p>
       ) : (
         <form
-          className="grid gap-4 lg:grid-cols-2"
+          className="grid grid-cols-1 gap-4 lg:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
             updateMutation.mutate(form);
@@ -115,7 +116,7 @@ function SettingsPage() {
                 {form.slogan ? (
                   <p className="text-xs text-muted-foreground italic">{form.slogan}</p>
                 ) : (
-                  <p className="text-xs text-muted-foreground">{settings?.status ?? "—"}</p>
+                  <p className="text-xs text-muted-foreground">{BRAND.tagline}</p>
                 )}
               </div>
             </div>
@@ -241,11 +242,6 @@ function SettingsPage() {
                   <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">WhatsApp</span>
                   <input value={form.whatsapp} onChange={field("whatsapp")} maxLength={40} className={inputClass} />
                 </label>
-                <p className="flex items-center gap-2 rounded-xl bg-muted/60 p-3 text-xs text-muted-foreground">
-                  <CreditCard className="size-4 shrink-0" /> Commission plateforme :{" "}
-                  {Math.round((settings?.commission_rate ?? 0.08) * 100)}% par billet vendu, prélevée
-                  automatiquement.
-                </p>
               </div>
             </Panel>
 

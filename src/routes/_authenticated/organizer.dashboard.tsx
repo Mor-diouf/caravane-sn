@@ -54,12 +54,12 @@ function Bar({ value, tone = "yellow" }: { value: number; tone?: "yellow" | "gre
 
 function Stat({ icon: Icon, label, value, hint }: { icon: ComponentType<{ className?: string }>; label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="min-w-0 rounded-[18px] bg-white/[0.06] p-4">
+    <div className="min-w-0 rounded-[18px] bg-white/[0.06] p-3 sm:p-4">
       <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-white/50">
         <Icon className="size-3.5 text-kb-yellow" />
         {label}
       </p>
-      <p className="mt-2 truncate text-2xl font-black text-white">{value}</p>
+      <p className="mt-2 truncate text-xl font-black text-white sm:text-2xl">{value}</p>
       {hint && <p className="mt-0.5 truncate text-xs font-semibold text-white/50">{hint}</p>}
     </div>
   );
@@ -141,7 +141,7 @@ function PendingRow({ p }: { p: TodayPending }) {
   return (
     <li className="flex items-center gap-3 py-3">
       {method ? (
-        <PaymentMark method={method} className="shrink-0" />
+        <PaymentMark method={method} className="size-9" />
       ) : (
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#F3F4F6]">
           <Wallet className="size-4 text-[#5B6070]" />
@@ -245,14 +245,14 @@ function TodayPage() {
         </p>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">
           <section>
             <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold uppercase tracking-[0.12em] text-[#5B6070]">
               <Bus className="size-4" /> Départs du jour
             </h2>
             {isLoading ? (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {[0, 1].map((i) => (
                   <div key={i} className="h-64 animate-pulse rounded-[20px] bg-white" />
                 ))}
@@ -272,7 +272,7 @@ function TodayPage() {
                 />
               </div>
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {today.map((d) => (
                   <DepartureCard key={d.id} d={d} canScan={canScan} seesMoney={Boolean(data?.seesMoney)} />
                 ))}

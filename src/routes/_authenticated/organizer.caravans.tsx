@@ -376,10 +376,10 @@ function DeparturesPage() {
         }
       />
 
-      <div className="mb-4 grid grid-cols-3 gap-3">
+      <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
         {[
-          { label: "Cette semaine", value: isLoading ? "…" : String(week.length), hint: "départs en vente" },
-          { label: "Places vendues", value: isLoading ? "…" : `${weekSold}/${weekCap}`, hint: `${pct(weekSold, weekCap)} % sur 7 jours` },
+          { label: "7 jours", value: isLoading ? "…" : String(week.length), hint: "départs en vente" },
+          { label: "Vendues", value: isLoading ? "…" : `${weekSold}/${weekCap}`, hint: `${pct(weekSold, weekCap)} % des places` },
           { label: "Brouillons", value: isLoading ? "…" : String(counts.drafts), hint: "à publier" },
         ].map((s) => (
           <div key={s.label} className="min-w-0 rounded-[18px] bg-white p-3 shadow-[0_1px_3px_rgba(14,15,19,0.06)] sm:p-4">

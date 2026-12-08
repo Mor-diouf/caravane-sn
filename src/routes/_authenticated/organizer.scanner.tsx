@@ -482,7 +482,7 @@ function ScannerPage() {
       )}
 
       {/* KPI Cards Header */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <KpiCard title="Billets validés" value={String(boarded)} icon={CheckCircle2} accent="mint" />
         <KpiCard title="Refusés" value={String(log.length - boarded)} icon={XCircle} accent="warning" />
         <KpiCard

@@ -5,6 +5,13 @@ import { Avatar, EmptyState, KpiCard, PageHeader, Panel, ProgressBar } from "@/c
 import { orgReputationQuery } from "@/lib/dash-queries";
 import { dateFr, initialsOf } from "@/lib/dash-shared";
 
+const REVIEW_STATUS: Record<string, string> = {
+  published: "Publié",
+  pending: "En attente",
+  hidden: "Masqué",
+  rejected: "Refusé",
+};
+
 export const Route = createFileRoute("/_authenticated/organizer/reputation")({
   head: () => ({ meta: [{ title: "Avis des voyageurs — Espace King-Bus" }] }),
   component: ReputationPage,
@@ -26,13 +33,13 @@ function ReputationPage() {
         <p className="py-10 text-center text-sm text-muted-foreground">Chargement des avis…</p>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-4">
             <KpiCard title="Note globale" value={`${data?.average ?? 0}/5`} secondary={`${data?.total ?? 0} avis vérifiés`} icon={Star} accent="warning" />
             <KpiCard title="Avis publiés" value={String(data?.total ?? 0)} icon={MessageSquareQuote} accent="mint" />
             <KpiCard title="Avis 5 étoiles" value={String(distribution.find((d) => d.score === 5)?.count ?? 0)} icon={Award} accent="info" />
           </div>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-3">
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Panel title="Répartition des notes">
               <ul className="space-y-4">
                 {distribution.map((d) => (
@@ -81,7 +88,7 @@ function ReputationPage() {
                       )}
                       <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
                         <span className="text-[11px] text-muted-foreground">{dateFr(r.createdAt)}</span>
-                        <span className="text-[11px] font-semibold text-muted-foreground">{r.status}</span>
+                        <span className="text-[11px] font-semibold text-muted-foreground">{REVIEW_STATUS[r.status] ?? r.status}</span>
                       </div>
                     </li>
                   ))}

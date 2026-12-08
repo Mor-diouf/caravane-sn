@@ -18,6 +18,7 @@ import {
   Clock,
   Sparkles,
   Trash2,
+  MessageCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -34,7 +35,7 @@ import {
   organizerCancelBookingManual,
   organizerDeleteCancelledBooking,
 } from "@/lib/organizer.functions";
-import { fcfa, statusLabels, type Status } from "@/lib/organizer";
+import { fcfa, fmt, statusLabels, type Status } from "@/lib/organizer";
 import { PaymentMark } from "@/components/PaymentMark";
 import { cn } from "@/lib/utils";
 
@@ -159,28 +160,41 @@ function BookingsPage() {
         actions={
           <button
             type="button"
-            onClick={() => toast.success("Export CSV généré", { description: `${rows.length} réservations exportées.` })}
-            className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold hover:bg-muted"
+            onClick={() => {
+              const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+              const lines = [
+                ["Référence", "Voyageur", "Téléphone", "Trajet", "Montée", "Places", "Montant (FCFA)", "Paiement", "Statut", "Date"],
+                ...rows.map((b) => [b.id, b.student, b.phone, b.destination, b.pickupStop ?? "", b.seats, b.amount, b.method, statusLabels[b.status], b.date]),
+              ].map((l) => l.map(esc).join(";"));
+              const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              a.download = `reservations-king-bus-${new Date().toISOString().slice(0, 10)}.csv`;
+              a.click();
+              URL.revokeObjectURL(a.href);
+              toast.success(`${rows.length} réservation${rows.length > 1 ? "s" : ""} exportée${rows.length > 1 ? "s" : ""}`);
+            }}
+            className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-border bg-card px-4 text-sm font-semibold hover:bg-muted"
           >
             <Download className="size-4" /> Exporter en CSV
           </button>
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <KpiCard title="Réservations affichées" value={String(rows.length)} icon={Ticket} />
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <KpiCard title="Réservations" value={String(rows.length)} icon={Ticket} />
         <KpiCard
-          title="En attente de validation"
+          title="À valider"
           value={String(pendingCount)}
           {...(pendingCount > 0 ? { accent: "warning" as const } : {})}
           icon={Clock}
         />
-        <KpiCard title="Montant cumulé" value={fcfa(total)} accent="mint" icon={Ticket} />
+        <KpiCard title="Montant" value={`${fmt(total)} F`} accent="mint" icon={Ticket} />
       </div>
 
       <Panel className="mt-4" bodyClassName="p-0">
-        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
-          <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-muted/60 p-0.5">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border p-3 sm:p-4">
+          <div className="-mx-1 flex max-w-full gap-1 overflow-x-auto rounded-xl border border-border bg-muted/60 p-0.5 sm:mx-0">
             {tabs.map((t) => {
               const count = t.id === "all" ? bookingList.length : bookingList.filter((b) => b.status === t.id).length;
               return (
@@ -189,7 +203,7 @@ function BookingsPage() {
                   type="button"
                   onClick={() => setTab(t.id)}
                   className={cn(
-                    "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors flex items-center gap-1.5",
+                    "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors",
                     tab === t.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
                   )}
                 >
@@ -212,14 +226,14 @@ function BookingsPage() {
               );
             })}
           </div>
-          <label className="relative ml-auto flex min-w-[220px] items-center">
+          <label className="relative flex w-full items-center sm:ml-auto sm:w-64">
             <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
             <span className="sr-only">Rechercher une réservation</span>
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Nom, téléphone, référence…"
-              className="h-9 w-full rounded-xl border border-border bg-card pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+              className="h-10 w-full rounded-xl border border-border bg-card pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
             />
           </label>
         </div>
@@ -231,18 +245,91 @@ function BookingsPage() {
         ) : rows.length === 0 ? (
           <EmptyState icon={Ticket} message="Aucune réservation ne correspond à cette recherche." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-sm">
+          <>
+          <ul className="divide-y divide-border xl:hidden">
+            {rows.map((b) => {
+              const tel = b.phone !== "—" ? b.phone.replace(/[^\d+]/g, "") : "";
+              const wa = tel ? (tel.startsWith("221") || tel.startsWith("+") ? tel.replace("+", "") : `221${tel}`) : "";
+              return (
+                <li key={b.bookingId} className={cn("px-4 py-3.5", b.status === "pending" && "bg-amber-500/[0.04]")}>
+                  <div className="flex items-start gap-3">
+                    <Avatar initials={b.initials} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="truncate text-sm font-bold">{b.student}</p>
+                        <p className="shrink-0 text-sm font-black">{fcfa(b.amount)}</p>
+                      </div>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {b.destination} · {b.seats} place{b.seats > 1 ? "s" : ""} · {b.date}
+                      </p>
+                      {b.pickupStop && (
+                        <p className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                          <MapPin className="size-2.5 shrink-0" />
+                          <span className="truncate">Montée : {b.pickupStop}</span>
+                        </p>
+                      )}
+                      <div className="mt-2 flex items-center gap-2">
+                        <StatusPill status={b.status} />
+                        <span className="font-mono text-[11px] text-muted-foreground">{b.id}</span>
+                        <span className="ml-auto flex gap-1.5">
+                          {tel && (
+                            <a href={`tel:${tel}`} aria-label={`Appeler ${b.student}`} className="grid size-9 place-items-center rounded-full border border-border bg-card">
+                              <Phone className="size-4" />
+                            </a>
+                          )}
+                          {wa && (
+                            <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${b.student}`} className="grid size-9 place-items-center rounded-full border border-border bg-card text-[#16A34A]">
+                              <MessageCircle className="size-4" />
+                            </a>
+                          )}
+                        </span>
+                      </div>
+                      {b.status === "pending" && (
+                        <div className="mt-3 flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setValidatingBooking(b);
+                              setConfirmMethod("wave");
+                              setConfirmNote("");
+                            }}
+                            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[12px] bg-kb-yellow text-sm font-extrabold text-kb-ink"
+                          >
+                            <CheckCircle2 className="size-4" /> Valider le paiement
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCancellingBooking(b)}
+                            aria-label="Annuler cette réservation"
+                            className="grid size-10 place-items-center rounded-[12px] border border-border text-destructive"
+                          >
+                            <XCircle className="size-4" />
+                          </button>
+                        </div>
+                      )}
+                      {b.status === "cancelled" && (
+                        <button
+                          type="button"
+                          onClick={() => setDeletingBooking(b)}
+                          className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-destructive/20 bg-destructive/10 px-3 text-xs font-bold text-destructive"
+                        >
+                          <Trash2 className="size-3.5" /> Supprimer
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto xl:block">
+            <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-muted-foreground">
-                  <th className="px-5 py-3 font-semibold">Étudiant</th>
-                  <th className="px-5 py-3 font-semibold">Destination</th>
-                  <th className="px-5 py-3 font-semibold">Places</th>
-                  <th className="px-5 py-3 font-semibold">Montant</th>
-                  <th className="px-5 py-3 font-semibold">Méthode</th>
-                  <th className="px-5 py-3 font-semibold">Statut</th>
-                  <th className="px-5 py-3 font-semibold">Billet</th>
-                  <th className="px-5 py-3 font-semibold">Date</th>
+                  <th className="px-5 py-3 font-semibold">Voyageur</th>
+                  <th className="px-4 py-3 font-semibold">Trajet</th>
+                  <th className="px-4 py-3 font-semibold">Montant</th>
+                  <th className="px-4 py-3 font-semibold">Statut</th>
                   <th className="px-5 py-3 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
@@ -264,37 +351,31 @@ function BookingsPage() {
                             {b.phone !== "—" ? b.phone : b.id}
                           </span>
                           {b.pickupStop && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full mt-0.5 w-fit">
-                              <MapPin className="size-2.5" />
-                              Montée : {b.pickupStop}
+                            <span className="mt-0.5 inline-flex max-w-[260px] items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                              <MapPin className="size-2.5 shrink-0" />
+                              <span className="truncate">Montée : {b.pickupStop}</span>
                             </span>
                           )}
                         </span>
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 font-medium">{b.destination}</td>
-                    <td className="px-5 py-3.5 font-semibold">{b.seats}</td>
-                    <td className="px-5 py-3.5 font-semibold">{fcfa(b.amount)}</td>
-                    <td className="px-5 py-3.5 text-muted-foreground">
-                      <div className="flex items-center">
-                        <PaymentMark
-                          method={b.method.toLowerCase() as any}
-                          className="h-8 w-auto min-w-[3rem] shadow-none border-none bg-transparent"
-                        />
-                      </div>
+                    <td className="px-4 py-3.5">
+                      <span className="block whitespace-nowrap font-medium">{b.destination}</span>
+                      <span className="block whitespace-nowrap text-xs text-muted-foreground">
+                        {b.seats} place{b.seats > 1 ? "s" : ""} · {b.date}
+                      </span>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3.5">
+                      <span className="flex items-center gap-2 whitespace-nowrap font-semibold">
+                        <PaymentMark method={b.method.toLowerCase() as any} className="size-7" />
+                        {fcfa(b.amount)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5">
                       <StatusPill status={b.status} />
+                      <span className="mt-1 block font-mono text-[11px] text-muted-foreground">{b.ticket ?? b.id}</span>
                     </td>
-                    <td className="px-5 py-3.5">
-                      {b.ticket ? (
-                        <span className="font-mono text-xs font-bold text-primary">{b.ticket}</span>
-                      ) : (
-                        <span className="text-xs text-muted-foreground italic">En attente</span>
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5 text-muted-foreground">{b.date}</td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
                       {b.status === "pending" ? (
                         <div className="flex items-center justify-end gap-2">
                           <button
@@ -343,6 +424,7 @@ function BookingsPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
         <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
           {rows.length} réservation(s) · filtre :{" "}
@@ -352,8 +434,8 @@ function BookingsPage() {
 
       {/* Modal: Validation Manuelle de la Réservation */}
       {validatingBooking && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl">
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-background/80 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-[24px] border border-border bg-card p-5 pb-[max(env(safe-area-inset-bottom),20px)] shadow-2xl sm:rounded-2xl sm:p-6">
             <div className="mb-4 flex items-start justify-between">
               <div className="flex items-center gap-3">
                 <div className="grid size-10 place-items-center rounded-xl bg-gradient-to-tr from-amber-400 to-orange-500 text-black shadow-sm">
@@ -507,8 +589,8 @@ function BookingsPage() {
 
       {/* Modal: Annulation de Réservation */}
       {cancellingBooking && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-2xl">
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-background/80 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-t-[24px] border border-border bg-card p-5 pb-[max(env(safe-area-inset-bottom),20px)] shadow-2xl sm:rounded-2xl sm:p-6">
             <div className="mb-4 flex items-center gap-3 text-destructive">
               <div className="grid size-10 place-items-center rounded-xl bg-destructive/10">
                 <AlertCircle className="size-5" />
@@ -559,8 +641,8 @@ function BookingsPage() {
 
       {/* Modal: Suppression Définitive d'une Réservation Annulée */}
       {deletingBooking && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-2xl">
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-background/80 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-t-[24px] border border-border bg-card p-5 pb-[max(env(safe-area-inset-bottom),20px)] shadow-2xl sm:rounded-2xl sm:p-6">
             <div className="mb-4 flex items-center gap-3 text-destructive">
               <div className="grid size-10 place-items-center rounded-xl bg-destructive/10">
                 <Trash2 className="size-5" />

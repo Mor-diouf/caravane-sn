@@ -5,7 +5,7 @@ import { Download, MessageCircle, Phone, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, EmptyState, KpiCard, PageHeader, Panel } from "@/components/organizer/ui";
 import { orgBookingsQuery, orgCaravansQuery } from "@/lib/dash-queries";
-import { fcfa } from "@/lib/organizer";
+import { fcfa, fmt } from "@/lib/organizer";
 import { exportPassengerManifestPdf } from "@/lib/pdf-export";
 
 export const Route = createFileRoute("/_authenticated/organizer/passengers")({
@@ -143,7 +143,7 @@ function PassengersPage() {
   return (
     <>
       <PageHeader
-        title={selectedCaravan ? `Manifeste : ${selectedCaravan.from_label} ➔ ${selectedCaravan.to_label}` : "Passagers & Manifestes"}
+        title={selectedCaravan ? `Manifeste : ${selectedCaravan.from_label} ➔ ${selectedCaravan.to_label}` : "Voyageurs"}
         subtitle="Consultez et exportez la liste des voyageurs par départ ou pour tous les départs."
         actions={
           <button
@@ -184,48 +184,51 @@ function PassengersPage() {
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <KpiCard title="Passagers inscrits" value={String(rows.length)} icon={Users} />
-        <KpiCard title="Places réservées" value={`${totalSeats}`} secondary={selectedCaravan ? "Pour ce car" : "Tous trajets"} accent="info" icon={Users} />
-        <KpiCard title="Montant collecté" value={fcfa(totalSpent)} accent="mint" icon={Users} />
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <KpiCard title="Voyageurs" value={String(rows.length)} icon={Users} />
+        <KpiCard title="Places" value={`${totalSeats}`} secondary={selectedCaravan ? "Pour ce car" : "Tous trajets"} accent="info" icon={Users} />
+        <KpiCard title="Montant" value={`${fmt(totalSpent)} F`} accent="mint" icon={Users} />
       </div>
 
       <Panel className="mt-4" bodyClassName="p-0">
-        <div className="flex items-center gap-3 border-b border-border p-4">
-          <label className="relative flex w-full max-w-sm items-center">
+        <div className="flex items-center gap-3 border-b border-border p-3 sm:p-4">
+          <label className="relative flex w-full items-center sm:max-w-sm">
             <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
-            <span className="sr-only">Rechercher un passager</span>
+            <span className="sr-only">Rechercher un voyageur</span>
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Nom, université ou téléphone…"
-              className="h-9 w-full rounded-xl border border-border bg-card pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+              placeholder="Nom ou téléphone…"
+              className="h-10 w-full rounded-xl border border-border bg-card pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
             />
           </label>
         </div>
 
         {rows.length === 0 ? (
-          <EmptyState icon={Users} message="Aucun passager trouvé pour cette recherche." />
+          <EmptyState icon={Users} message="Aucun voyageur trouvé pour cette recherche." />
         ) : (
           <ul className="divide-y divide-border">
             {rows.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
+              <li key={p.id} className="flex items-center gap-3 px-4 py-3.5 sm:gap-4 sm:px-5 sm:py-4">
                 <Avatar initials={p.initials} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{p.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {p.university} · {p.phone}
+                  <p className="truncate text-xs text-muted-foreground">
+                    {[p.university, p.phone].filter((v) => v && v !== "—").join(" · ") || "—"}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] font-semibold text-muted-foreground sm:hidden">
+                    {p.trips} voyage{p.trips > 1 ? "s" : ""} · {fcfa(p.spent)}
                   </p>
                 </div>
-                <div className="text-center">
+                <div className="hidden text-center sm:block">
                   <p className="text-sm font-bold">{p.trips}</p>
                   <p className="text-[11px] text-muted-foreground">voyages</p>
                 </div>
-                <div className="text-right">
+                <div className="hidden text-right sm:block">
                   <p className="text-sm font-bold">{fcfa(p.spent)}</p>
                   <p className="text-[11px] text-muted-foreground">dernier : {p.lastTrip}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex shrink-0 gap-1.5 sm:gap-2">
                   <a
                     href={`tel:${p.phone.replace(/\s/g, "")}`}
                     className="grid size-9 place-items-center rounded-xl border border-border text-muted-foreground hover:bg-muted"

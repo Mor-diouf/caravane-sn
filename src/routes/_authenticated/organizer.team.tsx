@@ -18,6 +18,13 @@ import {
 } from "@/lib/staff-roles";
 import { cn } from "@/lib/utils";
 
+const ROLE_SHORT: Record<StaffRole, string> = {
+  direction: "Dir.",
+  agence: "Agence",
+  controleur: "Contr.",
+  comptable: "Compta.",
+};
+
 export const Route = createFileRoute("/_authenticated/organizer/team")({
   head: () => ({ meta: [{ title: "Équipe — Espace King-Bus" }] }),
   component: TeamPage,
@@ -81,16 +88,16 @@ function TeamPage() {
         subtitle="Chaque membre se connecte avec son propre compte King-Bus et ne voit que ce que son rôle permet."
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         {counts.map(({ role: r, n }) => (
-          <div key={r} className="rounded-[18px] bg-white p-4 shadow-[0_1px_3px_rgba(14,15,19,0.06)]">
-            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#5B6070]">{ROLE_LABELS[r]}</p>
+          <div key={r} className="min-w-0 rounded-[18px] bg-white p-3 sm:p-4 shadow-[0_1px_3px_rgba(14,15,19,0.06)]">
+            <p className="truncate text-[10px] font-bold uppercase tracking-[0.12em] text-[#5B6070] sm:text-[11px]">{ROLE_LABELS[r]}</p>
             <p className="mt-1 text-2xl font-black text-[#121317]">{isLoading ? "…" : n}</p>
           </div>
         ))}
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Panel className="lg:col-span-2" title="Membres" description={`${members.length} personne${members.length > 1 ? "s" : ""}`} bodyClassName="p-0">
           {isLoading ? (
             <p className="py-10 text-center text-sm text-[#5B6070]">Chargement de l'équipe…</p>
@@ -101,7 +108,8 @@ function TeamPage() {
               {members.map((m) => {
                 const locked = m.isOwner || m.isMe;
                 return (
-                  <li key={m.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
+                  <li key={m.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
                     <Avatar initials={initialsOf(m.name)} />
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-1.5 truncate text-sm font-extrabold text-[#121317]">
@@ -114,7 +122,9 @@ function TeamPage() {
                         {m.phone && ` · ${m.phone}`}
                       </p>
                     </div>
+                    </div>
 
+                    <div className="flex items-center gap-3 sm:shrink-0">
                     {locked || !m.role ? (
                       <span className="rounded-full bg-kb-ink px-3 py-1 text-[11px] font-extrabold text-kb-yellow">
                         {m.role ? ROLE_LABELS[m.role] : "Sans rôle"}
@@ -125,7 +135,7 @@ function TeamPage() {
                         value={m.role}
                         disabled={roleMutation.isPending}
                         onChange={(e) => roleMutation.mutate({ memberId: m.id, role: e.target.value as StaffRole })}
-                        className="h-9 rounded-full border border-[#E3E5EA] bg-white px-3 text-xs font-extrabold text-[#121317] outline-none focus:border-kb-ink"
+                        className="h-10 flex-1 rounded-full border border-[#E3E5EA] bg-white px-3 text-xs font-extrabold sm:h-9 sm:flex-none text-[#121317] outline-none focus:border-kb-ink"
                       >
                         {ROLES.map((r) => (
                           <option key={r} value={r}>
@@ -159,11 +169,12 @@ function TeamPage() {
                         <button
                           type="button"
                           onClick={() => setConfirmRemove(m.id)}
-                          className="text-xs font-bold text-danger hover:underline"
+                          className="h-10 px-2 text-xs font-bold text-danger hover:underline sm:h-auto"
                         >
                           Retirer
                         </button>
                       ))}
+                    </div>
                   </li>
                 );
               })}
@@ -233,13 +244,14 @@ function TeamPage() {
       <div className="mt-4">
         <Panel title="Qui peut faire quoi" bodyClassName="p-0">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
+            <table className="w-full text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-[#EEF0F3] text-left text-[11px] uppercase tracking-wide text-[#5B6070]">
-                  <th className="px-5 py-3 font-bold">Action</th>
+                  <th className="px-4 py-3 font-bold sm:px-5">Action</th>
                   {ROLES.map((r) => (
-                    <th key={r} className="px-3 py-3 text-center font-bold">
-                      {ROLE_LABELS[r]}
+                    <th key={r} className="px-1 py-3 text-center text-[10px] font-bold sm:px-3 sm:text-[11px]">
+                      <span className="sm:hidden">{ROLE_SHORT[r]}</span>
+                      <span className="hidden sm:inline">{ROLE_LABELS[r]}</span>
                     </th>
                   ))}
                 </tr>
@@ -247,9 +259,9 @@ function TeamPage() {
               <tbody className="divide-y divide-[#EEF0F3]">
                 {PERMISSIONS.map((p) => (
                   <tr key={p}>
-                    <td className="px-5 py-2.5 font-semibold text-[#121317] first-letter:uppercase">{PERMISSION_LABELS[p]}</td>
+                    <td className="px-4 py-2.5 font-semibold text-[#121317] first-letter:uppercase sm:px-5">{PERMISSION_LABELS[p]}</td>
                     {ROLES.map((r) => (
-                      <td key={r} className="px-3 py-2.5 text-center">
+                      <td key={r} className="px-1 py-2.5 text-center sm:px-3">
                         {ROLE_PERMISSIONS[r].includes(p) ? (
                           <Check className="mx-auto size-4 text-[#16A34A]" aria-label="Oui" />
                         ) : (

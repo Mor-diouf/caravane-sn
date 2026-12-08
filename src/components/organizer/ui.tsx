@@ -78,14 +78,14 @@ export function KpiCard({
 }) {
   const up = !trend?.startsWith("-");
   return (
-    <div className="rounded-[20px] bg-white p-5 shadow-[0_1px_3px_rgba(14,15,19,0.06)]">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="min-w-0 rounded-[18px] bg-white p-3 shadow-[0_1px_3px_rgba(14,15,19,0.06)] sm:rounded-[20px] sm:p-5">
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
+        <p className="min-w-0 text-[10px] font-semibold uppercase leading-tight tracking-wide text-muted-foreground sm:text-xs">
           {title}
         </p>
         <span
           className={cn(
-            "grid size-9 shrink-0 place-items-center rounded-xl",
+            "hidden size-9 shrink-0 place-items-center rounded-xl sm:grid",
             accent === "brand" && "bg-kb-ink text-kb-yellow",
             accent === "mint" && "bg-mint/12 text-mint",
             accent === "info" && "bg-info/10 text-info",
@@ -95,9 +95,9 @@ export function KpiCard({
           <Icon className="size-4" />
         </span>
       </div>
-      <p className="mt-3 truncate text-2xl font-black tracking-tight text-[#121317]">{value}</p>
-      <div className="mt-1.5 flex flex-wrap items-center gap-2">
-        {secondary && <p className="text-xs text-muted-foreground">{secondary}</p>}
+      <p className="mt-1.5 truncate text-lg font-black tracking-tight text-[#121317] sm:mt-3 sm:text-2xl">{value}</p>
+      <div className="mt-1 flex flex-wrap items-center gap-2 sm:mt-1.5">
+        {secondary && <p className="truncate text-[11px] text-muted-foreground sm:text-xs">{secondary}</p>}
         {trend && (
           <span
             className={cn(
