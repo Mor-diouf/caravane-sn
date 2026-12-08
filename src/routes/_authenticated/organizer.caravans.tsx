@@ -41,6 +41,7 @@ import {
   type DepartureStatus,
   type KnownRoute,
 } from "@/components/organizer/departures/DepartureForm";
+import { DuplicateSheet, type DuplicateChoice } from "@/components/organizer/departures/DuplicateSheet";
 import { orgBookingsQuery, orgCaravansQuery } from "@/lib/dash-queries";
 import {
   organizerCaravanReservedSeats,
@@ -148,6 +149,11 @@ function DeparturesPage() {
   const [modelName, setModelName] = useState("");
   const [savingModel, setSavingModel] = useState(false);
   const [confirm, setConfirm] = useState<{ mode: "cancel" | "delete"; c: Departure } | null>(null);
+  const [dup, setDup] = useState<{ open: boolean; source: Departure | null; reverse: boolean }>({
+    open: false,
+    source: null,
+    reverse: false,
+  });
 
   // Sièges déjà réservés du départ ouvert dans le Studio : ils y sont verrouillés
   const { data: reservedSeats } = useQuery({
@@ -289,13 +295,15 @@ function DeparturesPage() {
     setFormState(formFrom(c));
     setOpen(true);
   };
-  const openCopy = (c: Departure, reverse: boolean) => {
-    const f = formFrom(c);
-    setFormState({
+  /** Copie d'un départ (ou de son retour) pour les jours choisis. */
+  const copyForm = ({ source, reverse, dates }: DuplicateChoice): DepartureFormState => {
+    const f = formFrom(source as Departure);
+    return {
       ...f,
       id: undefined,
       status: "draft",
-      departure_at: "",
+      departure_at: dates[0] ?? "",
+      extra_dates: dates.slice(1),
       ...(reverse
         ? {
             from_label: f.to_label,
@@ -305,9 +313,10 @@ function DeparturesPage() {
             stops: [...f.stops].reverse().map((s) => ({ ...s, id: `${s.id}-r`, time_offset: "" })),
           }
         : {}),
-    });
-    setOpen(true);
+    };
   };
+  const openDup = (source: Departure | null, reverse = false) => setDup({ open: true, source, reverse });
+  const closeDup = () => setDup((d) => ({ ...d, open: false }));
 
   const submit = (target: "draft" | "publish" | "keep") => {
     const f = form;
@@ -366,13 +375,24 @@ function DeparturesPage() {
         title="Départs"
         subtitle="Programmez les trajets, suivez le remplissage et gérez chaque bus."
         actions={
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex h-11 items-center gap-2 rounded-[12px] bg-kb-yellow px-4 text-sm font-extrabold text-kb-ink"
-          >
-            <Plus className="size-4" /> Programmer un départ
-          </button>
+          <div className="flex w-full gap-2 sm:w-auto">
+            <button
+              type="button"
+              onClick={() => openDup(null)}
+              disabled={all.length === 0}
+              className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-[12px] border border-[#E3E5EA] bg-white px-4 text-sm font-extrabold text-[#121317] disabled:opacity-50 sm:flex-none"
+            >
+              <Copy className="size-4" /> Dupliquer
+            </button>
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex h-11 flex-[1.6] items-center justify-center gap-2 rounded-[12px] bg-kb-yellow px-4 text-sm font-extrabold text-kb-ink sm:flex-none"
+            >
+              <Plus className="size-4" /> <span className="sm:hidden">Nouveau départ</span>
+              <span className="hidden sm:inline">Programmer un départ</span>
+            </button>
+          </div>
         }
       />
 
@@ -464,7 +484,7 @@ function DeparturesPage() {
                     booked={bookedOf(c)}
                     hasActiveBookings={(activeSeats.get(c.id) ?? 0) > 0}
                     onEdit={() => openEdit(c)}
-                    onCopy={(reverse) => openCopy(c, reverse)}
+                    onCopy={(reverse) => openDup(c, reverse)}
                     onExport={() => exportList(c)}
                     onStatus={(data) => statusMutation.mutate({ caravanId: c.id, ...data })}
                     onCancel={() => setConfirm({ mode: "cancel", c })}
@@ -556,6 +576,22 @@ function DeparturesPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Dupliquer rapidement */}
+      <DuplicateSheet
+        open={dup.open}
+        source={dup.source}
+        initialReverse={dup.reverse}
+        departures={all}
+        pending={saveMutation.isPending}
+        onClose={closeDup}
+        onPublish={(choice, status) => saveMutation.mutate({ f: copyForm(choice), status }, { onSuccess: closeDup })}
+        onCustomize={(choice) => {
+          setFormState(copyForm(choice));
+          closeDup();
+          setOpen(true);
+        }}
+      />
 
       {/* Studio plein écran */}
       <Dialog open={studioOpen} onOpenChange={setStudioOpen}>
@@ -723,8 +759,10 @@ function DepartureCard({
               {booked}/{c.total_seats} <span className="font-semibold text-[#5B6070]">places</span>
             </span>
           </div>
+        </div>
+      </div>
 
-          <div className="mt-3 flex items-center gap-2">
+          <div className="mt-3 flex items-center gap-2 border-t border-[#EEF0F3] pt-3">
             {isDraft ? (
               <button
                 type="button"
@@ -751,6 +789,13 @@ function DepartureCard({
                 <Pencil className="size-3.5" /> <span className="hidden sm:inline">Modifier</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => onCopy(false)}
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-[10px] bg-[#F3F4F6] px-3 text-xs font-extrabold text-[#121317]"
+            >
+              <Copy className="size-3.5" /> Dupliquer
+            </button>
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label="Plus d'actions"
@@ -761,9 +806,6 @@ function DepartureCard({
               <DropdownMenuContent align="end" className="w-60 rounded-2xl">
                 <DropdownMenuItem onClick={onExport} className="gap-2">
                   <FileText className="size-4" /> Liste des voyageurs (PDF)
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onCopy(false)} className="gap-2">
-                  <Copy className="size-4" /> Dupliquer
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onCopy(true)} className="gap-2">
                   <ArrowLeftRight className="size-4" /> Programmer le retour
@@ -793,8 +835,6 @@ function DepartureCard({
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-        </div>
-      </div>
     </li>
   );
 }
