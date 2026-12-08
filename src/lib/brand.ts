@@ -9,7 +9,7 @@ export const BRAND = {
   tagline: "Confort et Sécurité",
   slogan: "Voyagez avec confort, voyagez avec classe",
   logo: "/images/king-bus/logo.jpg",
-  heroImage: "/images/bus-1.jpg",
+  heroImage: "/images/king-bus/hero.jpg",
   phoneDisplay: "78 188 01 02",
   whatsapp: "221781880102",
 } as const;

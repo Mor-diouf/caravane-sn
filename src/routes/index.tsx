@@ -226,8 +226,8 @@ function Index() {
             <div className="relative -mx-5 h-[206px] sm:mx-0 sm:h-[270px]">
               <img
                 src={BRAND.heroImage}
-                alt="Car King-Bus sur la route"
-                className="absolute inset-0 size-full object-cover"
+                alt="Car King-Bus sur la route au coucher du soleil"
+                className="absolute inset-0 size-full object-cover object-[58%_55%]"
               />
               <div aria-hidden className="absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-kb-ink to-transparent" />
               <div aria-hidden className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-kb-ink to-transparent" />
