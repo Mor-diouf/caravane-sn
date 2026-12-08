@@ -15,7 +15,7 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 pb-6">
       <div className="min-w-0">
-        <h1 className="font-brand text-2xl font-black italic tracking-tight text-[#121317] sm:text-3xl">{title}</h1>
+        <h1 className="font-brand text-2xl font-black tracking-tight text-[#121317] sm:text-3xl">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-[#5B6070]">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

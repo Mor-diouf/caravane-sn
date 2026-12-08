@@ -482,7 +482,7 @@ function DeparturesPage() {
         <DialogContent className="flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 bg-[#F3F4F6] p-0 sm:h-[92vh] sm:max-w-3xl sm:rounded-[24px] [&>button]:hidden">
           <div className="flex items-center gap-3 bg-kb-ink px-4 py-3 text-white sm:px-6 sm:py-4">
             <div className="min-w-0 flex-1">
-              <DialogTitle className="truncate font-brand text-lg font-black italic sm:text-xl">
+              <DialogTitle className="truncate font-brand text-lg font-black sm:text-xl">
                 {form.id ? "Modifier le départ" : "Programmer un départ"}
               </DialogTitle>
               <DialogDescription className="truncate text-xs text-white/55">
@@ -683,7 +683,7 @@ function DepartureCard({
     <li className={cn("rounded-[20px] bg-white p-4 shadow-[0_1px_3px_rgba(14,15,19,0.06)]", c.status === "cancelled" && "opacity-70")}>
       <div className="flex items-start gap-4">
         <div className="w-16 shrink-0">
-          <p className="font-brand text-2xl font-black italic leading-none text-[#121317]">{timeOf(c.departure_at)}</p>
+          <p className="font-brand text-2xl font-black leading-none text-[#121317]">{timeOf(c.departure_at)}</p>
           <p className="mt-1 whitespace-nowrap text-[11px] font-bold text-[#5B6070]">{fmt(c.price_fcfa)} F</p>
         </div>
         <div className="min-w-0 flex-1">

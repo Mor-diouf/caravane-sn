@@ -15,7 +15,7 @@ export const Route = createFileRoute("/_authenticated/organizer/payments")({
 });
 
 const INK = "#2A2D36";
-const YELLOW = "#FFC20E";
+const YELLOW = "#F59E0B";
 
 const dayFr = (date: string) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });

@@ -11,13 +11,13 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Connexion étudiante — Caravane Étudiants" },
+      { title: "Connexion — KING-BUS" },
       {
         name: "description",
         content:
-          "Connectez-vous ou créez votre compte étudiant pour réserver vos caravanes universitaires et retrouver vos billets QR.",
+          "Connectez-vous ou créez votre compte pour réserver vos places Dakar ⇄ Ziguinchor et retrouver vos billets QR.",
       },
-      { property: "og:title", content: "Connexion — Caravane Étudiants" },
+      { property: "og:title", content: "Connexion — KING-BUS" },
       {
         property: "og:description",
         content: "Accédez à vos réservations, favoris et billets électroniques.",
@@ -102,7 +102,7 @@ function AuthPage() {
             <ArrowLeft className="size-4" /> Retour à l'accueil
           </Link>
           <h1 className="mt-6 text-[24px] font-extrabold leading-tight tracking-tight">
-            Espace étudiant
+            Espace voyageur
           </h1>
           <p className="mt-1 text-sm text-primary-foreground/80">
             Réservez, payez et retrouvez vos billets sur tous vos appareils.

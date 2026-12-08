@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { DepartRow } from "@/components/DepartRow";
 import { KingBusWordmark } from "@/components/KingBusWordmark";
+import { BRAND } from "@/lib/brand";
 import {
   caravansQuery,
   profileQuery,
@@ -224,8 +225,8 @@ function Index() {
 
             <div className="relative -mx-5 h-[206px] sm:mx-0 sm:h-[270px]">
               <img
-                src="/images/king-bus/bus-flyer.jpg"
-                alt="Car King Bus noir et jaune"
+                src={BRAND.heroImage}
+                alt="Car King-Bus sur la route"
                 className="absolute inset-0 size-full object-cover"
               />
               <div aria-hidden className="absolute inset-x-0 top-0 h-12 bg-gradient-to-b from-kb-ink to-transparent" />
@@ -350,7 +351,7 @@ function Index() {
         {/* Pourquoi choisir King-Bus */}
         <section className="rounded-[22px] bg-kb-ink p-5 text-white sm:p-7">
           <h2 className="text-lg font-extrabold tracking-tight sm:text-xl">
-            Pourquoi choisir <span className="font-brand font-black italic">KING-<span className="text-kb-yellow">BUS</span></span> ?
+            Pourquoi choisir <span className="font-black">KING-<span className="text-kb-yellow">BUS</span></span> ?
           </h2>
           <div className="mt-4 grid grid-cols-2 gap-2.5 md:grid-cols-4">
             {[

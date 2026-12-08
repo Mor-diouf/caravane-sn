@@ -21,13 +21,14 @@
 @theme inline {
   --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
-  /* Style flyer King Bus : logotype italique, noir et jaune */
-  --font-brand: "Montserrat", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --color-kb-ink: oklch(0.17 0.008 270);
-  --color-kb-ink-2: oklch(0.21 0.01 270);
-  --color-kb-line: oklch(0.3 0.015 270);
-  --color-kb-yellow: oklch(0.84 0.17 84);
-  --color-kb-mute: oklch(0.84 0.01 270);
+  /* Couleurs de la compagnie (King-Bus : bleu nuit + ambre/orange du logo).
+     Pour une autre compagnie, changer ces valeurs et src/lib/brand.ts. */
+  --font-brand: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-kb-ink: #0f172a;
+  --color-kb-ink-2: #1e293b;
+  --color-kb-line: #334155;
+  --color-kb-yellow: #f59e0b;
+  --color-kb-mute: #cbd5e1;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -250,3 +251,9 @@ a[href*="lovable.app"] {
 }
 
 
+
+/* Boutons et liens principaux : dégradé ambre -> orange de la marque */
+a.bg-kb-yellow,
+button.bg-kb-yellow {
+  background-image: var(--gradient-primary);
+}

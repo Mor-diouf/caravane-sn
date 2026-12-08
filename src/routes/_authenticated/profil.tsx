@@ -488,7 +488,7 @@ function Profil() {
         </section>
 
         <p className="pb-2 text-center text-[11px] font-semibold text-muted-foreground">
-          <span className="font-brand font-black italic text-foreground">KING-<span className="text-[#8A6400]">BUS</span></span> — version 2.0.0
+          <span className="font-black text-foreground">KING-<span className="text-primary-accent">BUS</span></span> — version 2.0.0
         </p>
       </main>
 

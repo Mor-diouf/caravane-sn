@@ -72,7 +72,7 @@ function DepartureCard({ d, canScan, seesMoney }: { d: TodayDeparture; canScan: 
     <article className="rounded-[20px] bg-white p-5 shadow-[0_1px_3px_rgba(14,15,19,0.06)]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-brand text-3xl font-black italic leading-none text-[#121317]">{time(d.departureAt)}</p>
+          <p className="font-brand text-3xl font-black leading-none text-[#121317]">{time(d.departureAt)}</p>
           <p className="mt-2 truncate text-sm font-extrabold text-[#121317]">
             {d.from} <span className="text-kb-yellow">→</span> {d.to}
           </p>
@@ -192,7 +192,7 @@ function TodayPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-kb-yellow first-letter:uppercase">{dateLabel}</p>
-            <h1 className="mt-1 font-brand text-3xl font-black italic tracking-tight sm:text-4xl">
+            <h1 className="mt-1 font-brand text-3xl font-black tracking-tight sm:text-4xl">
               {firstName ? `Bonjour ${firstName}` : "Aujourd'hui"}
             </h1>
             <p className="mt-1 text-sm text-white/60">Les départs du jour, les paiements à vérifier et l'embarquement en direct.</p>
@@ -357,7 +357,7 @@ function TodayPage() {
 
           {data?.cash && (
             <Panel title="Caisse du jour" description="Paiements confirmés aujourd'hui">
-              <p className="font-brand text-3xl font-black italic text-[#121317]">{fcfa(data.cash.total)}</p>
+              <p className="font-brand text-3xl font-black text-[#121317]">{fcfa(data.cash.total)}</p>
               <dl className="mt-4 space-y-2 text-sm">
                 {(
                   [

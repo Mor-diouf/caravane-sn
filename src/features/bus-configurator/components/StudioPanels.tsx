@@ -468,7 +468,7 @@ function Slider({ label, value, min, max, onChange }: { label: string; value: nu
         step={5}
         value={value}
         onChange={(e) => onChange(parseInt(e.target.value, 10))}
-        className="w-full accent-[#0E0F13]"
+        className="w-full accent-[#0f172a]"
       />
     </label>
   );

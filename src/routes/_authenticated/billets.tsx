@@ -16,7 +16,7 @@ import { QrCode } from "@/components/QrCode";
 import { formatPrice, findStopForBoarding } from "@/lib/student-shared";
 import { ticketsQuery, profileQuery } from "@/lib/student-queries";
 import { submitCaravanReview, cancelBooking } from "@/lib/student.functions";
-import { KingBusCrown } from "@/components/KingBusWordmark";
+import { BrandMark } from "@/components/KingBusWordmark";
 import {
   Dialog,
   DialogContent,
@@ -317,9 +317,9 @@ function Billets() {
                   <div className="flex flex-col gap-3.5 bg-kb-ink px-[18px] pb-[18px] pt-4 text-white">
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5">
-                        <KingBusCrown className="h-3.5 w-[22px]" />
-                        <span className="font-brand text-base font-black italic">
-                          KING-<span className="text-kb-yellow">BUS</span>
+                        <BrandMark className="size-6" />
+                        <span className="text-base font-black tracking-tight">
+                          KING-BUS <span className="text-kb-yellow">2.0</span>
                         </span>
                       </span>
                       <span

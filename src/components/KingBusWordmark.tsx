@@ -1,33 +1,43 @@
 import { cn } from "@/lib/utils";
+import { BRAND } from "@/lib/brand";
 
-/** Couronne du flyer King Bus. */
-export function KingBusCrown({ className }: { className?: string }) {
+/** Logo officiel de la compagnie (poignée de main), dans une pastille claire. */
+export function BrandMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 34 20" aria-hidden className={cn("fill-kb-yellow", className)}>
-      <path d="M2 17 L4 4 L11 10 L17 1 L23 10 L30 4 L32 17 Z" />
-    </svg>
+    <img
+      src={BRAND.logo}
+      alt=""
+      aria-hidden
+      className={cn("shrink-0 rounded-[28%] bg-white object-cover ring-1 ring-kb-yellow/40", className)}
+    />
   );
 }
 
 type Props = {
   className?: string;
-  /** Affiche le slogan sous le logotype. */
+  /** Affiche le slogan sous le nom. */
   tagline?: boolean;
 };
 
-/** Logotype « KING-BUS » du flyer : couronne jaune, italique très gras. */
-export function KingBusWordmark({ className, tagline }: Props) {
+/**
+ * Logo + nom « KING-BUS 2.0 ». Tout est en em : la taille suit le
+ * font-size du parent (ex. text-[30px]).
+ */
+export function KingBusWordmark({ className, tagline = true }: Props) {
   return (
-    <span className={cn("inline-flex flex-col items-start", className)}>
-      <KingBusCrown className="-mb-1 ml-[1.6em] h-[0.66em] w-[1.13em]" />
-      <span className="font-brand text-[1em] font-black italic leading-none tracking-tight text-white">
-        KING-<span className="text-kb-yellow">BUS</span>
-      </span>
-      {tagline && (
-        <span className="mt-1.5 text-[0.32em] font-bold uppercase tracking-[0.17em] text-kb-mute">
-          Voyagez avec confort, voyagez avec classe
+    <span className={cn("inline-flex items-center gap-[0.4em]", className)}>
+      <BrandMark className="size-[1.6em] shadow-lg" />
+      <span className="flex flex-col items-start">
+        <span className="flex items-center gap-[0.25em] text-[0.62em] font-black leading-none tracking-tight text-white">
+          {BRAND.name}
+          <span className="rounded-[0.3em] border border-kb-yellow/40 bg-kb-yellow/20 px-[0.35em] py-[0.15em] text-[0.62em] font-extrabold text-kb-yellow">
+            {BRAND.edition}
+          </span>
         </span>
-      )}
+        {tagline && (
+          <span className="mt-[0.3em] text-[0.36em] font-semibold tracking-wide text-white/70">{BRAND.tagline}</span>
+        )}
+      </span>
     </span>
   );
 }

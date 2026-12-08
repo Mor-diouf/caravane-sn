@@ -25,7 +25,7 @@ import { useSavedBusTemplates } from './savedTemplates';
 import { BUS_PRESETS } from './presets';
 import type { BusLayout, BusSeat, SavedBusTemplate } from './types';
 import { PassengerSeatMap } from '@/components/PassengerSeatMap';
-import { KingBusCrown } from '@/components/KingBusWordmark';
+import { BrandMark } from '@/components/KingBusWordmark';
 import { cn } from '@/lib/utils';
 
 interface BusConfiguratorProps {
@@ -219,9 +219,9 @@ export const BusConfigurator: React.FC<BusConfiguratorProps> = ({ initialLayout,
           )}
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 font-brand text-[13px] font-black italic leading-none tracking-tight">
-              <KingBusCrown className="h-3 w-auto" />
-              <span>KING-<span className="text-kb-yellow">BUS</span></span>
+            <div className="flex items-center gap-1.5 font-brand text-[13px] font-black leading-none tracking-tight">
+              <BrandMark className="size-4" />
+              <span>KING-BUS</span>
               <span className="ml-1 rounded-md bg-kb-yellow px-1.5 py-0.5 font-sans text-[9px] font-extrabold not-italic tracking-wider text-kb-ink">
                 STUDIO
               </span>

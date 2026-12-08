@@ -18,7 +18,7 @@ function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-kb-ink px-6 text-white">
       <div className="max-w-md text-center">
-        <p className="font-brand text-7xl font-black italic text-kb-yellow">404</p>
+        <p className="font-brand text-7xl font-black text-kb-yellow">404</p>
         <h1 className="mt-4 text-xl font-extrabold">Page introuvable</h1>
         <p className="mt-2 text-sm text-kb-mute">
           Cette page n'existe pas ou a été déplacée.
@@ -116,7 +116,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@1,800;1,900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
       },
       { rel: "icon", href: "/images/king-bus/logo.jpg", type: "image/jpeg" },
       { rel: "apple-touch-icon", href: "/images/king-bus/logo.jpg" },
