@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, MessageCircle, Phone, Search, Users } from "lucide-react";
+import { Bus, ChevronDown, Download, Layers, MapPin, MessageCircle, Phone, Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, EmptyState, KpiCard, PageHeader, Panel } from "@/components/organizer/ui";
+import { ChoicePicker, type Choice } from "@/components/ChoicePicker";
 import { orgBookingsQuery, orgCaravansQuery } from "@/lib/dash-queries";
 import { fcfa, fmt } from "@/lib/organizer";
 import { exportPassengerManifestPdf } from "@/lib/pdf-export";
@@ -21,6 +22,27 @@ function PassengersPage() {
 
   const caravans = dbCaravans ?? [];
   const selectedCaravan = caravans.find((c) => c.id === selectedCaravanId);
+
+  // Départs à venir d'abord (du plus proche au plus lointain), puis les passés
+  const caravanChoices = useMemo<Choice[]>(() => {
+    const now = Date.now();
+    const when = (iso: string) =>
+      new Date(iso).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Dakar" });
+    const list = caravans
+      .filter((c) => c.status !== "cancelled")
+      .map((c) => ({ c, t: new Date(c.departure_at).getTime() }))
+      .sort((a, b) => (a.t >= now) !== (b.t >= now) ? (a.t >= now ? -1 : 1) : a.t >= now ? a.t - b.t : b.t - a.t);
+    return [
+      { value: "all", label: "Tous les départs", hint: "Tous les voyageurs payés", icon: <Layers className="size-4 text-[#5B6070]" /> },
+      ...list.map(({ c, t }) => ({
+        value: c.id,
+        label: `${c.from_label.trim()} → ${c.to_label.trim()}`,
+        hint: `${when(c.departure_at)}${c.pickup ? ` · ${c.pickup}` : ""}`,
+        group: t >= now ? "À venir" : "Passés",
+        icon: <Bus className="size-4 text-kb-yellow" />,
+      })),
+    ];
+  }, [caravans]);
 
   // Filtrage selon la caravane sélectionnée
   const filteredBookings = useMemo(() => {
@@ -143,7 +165,7 @@ function PassengersPage() {
   return (
     <>
       <PageHeader
-        title={selectedCaravan ? `Manifeste : ${selectedCaravan.from_label} ➔ ${selectedCaravan.to_label}` : "Voyageurs"}
+        title={selectedCaravan ? `${selectedCaravan.from_label.trim()} → ${selectedCaravan.to_label.trim()}` : "Voyageurs"}
         subtitle="Consultez et exportez la liste des voyageurs par départ ou pour tous les départs."
         actions={
           <button
@@ -156,30 +178,33 @@ function PassengersPage() {
         }
       />
 
-      {/* Selecteur de caravane */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
-        <div className="flex items-center gap-2">
-          <label htmlFor="caravan-select" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Départ :
-          </label>
-          <select
-            id="caravan-select"
-            value={selectedCaravanId}
-            onChange={(e) => setSelectedCaravanId(e.target.value)}
-            className="h-9 rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-primary"
-          >
-            <option value="all">Tous les départs</option>
-            {caravans.map((c) => (
-              <option key={c.id} value={c.id}>
-                🚌 {c.from_label} ➔ {c.to_label} ({new Date(c.departure_at).toLocaleDateString("fr-FR")})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {selectedCaravan && (
-          <span className="text-xs font-bold text-primary">
-            📍 Ramassage : {selectedCaravan.pickup || "Non spécifié"}
+      {/* Choix du départ */}
+      <div className="mb-4 flex flex-col gap-2 rounded-[20px] bg-white p-3 shadow-[0_1px_3px_rgba(14,15,19,0.06)] sm:flex-row sm:items-center sm:gap-4 sm:p-4">
+        <span className="px-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#5B6070]">Départ</span>
+        <ChoicePicker
+          value={selectedCaravanId}
+          onChange={setSelectedCaravanId}
+          options={caravanChoices}
+          title="Choisir un départ"
+          description="La liste et l'export PDF portent sur ce départ."
+          searchPlaceholder="Ville, date, gare…"
+          className="flex h-14 w-full items-center rounded-[14px] border border-[#E3E5EA] bg-white px-2.5 transition-colors hover:border-[#C9CDD6] sm:max-w-md"
+          renderTrigger={(sel, open) => (
+            <span className="flex w-full items-center gap-3">
+              <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#F3F4F6]">
+                {sel?.value === "all" || !sel ? <Layers className="size-4 text-[#5B6070]" /> : <Bus className="size-4 text-kb-yellow" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-extrabold text-[#121317]">{sel?.label ?? "Tous les départs"}</span>
+                {sel?.hint && <span className="block truncate text-[11px] font-semibold text-[#5B6070]">{sel.hint}</span>}
+              </span>
+              <ChevronDown className={`size-4 shrink-0 text-[#5B6070] transition-transform ${open ? "rotate-180" : ""}`} />
+            </span>
+          )}
+        />
+        {selectedCaravan?.pickup && (
+          <span className="inline-flex items-center gap-1.5 px-1 text-xs font-semibold text-[#5B6070] sm:ml-auto">
+            <MapPin className="size-3.5 text-kb-yellow" /> Montée : {selectedCaravan.pickup}
           </span>
         )}
       </div>

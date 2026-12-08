@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { useSuspenseQuery, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useSuspenseQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import {
   ArrowLeftRight,
   Armchair,
@@ -9,15 +10,22 @@ import {
   Bus,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
+  Loader2,
   LogIn,
+  MapPin,
   Phone,
+  X,
   Search,
   ShieldCheck,
   Snowflake,
 } from "lucide-react";
 import { DepartRow } from "@/components/DepartRow";
+import { ChoicePicker, type Choice } from "@/components/ChoicePicker";
+import { DateCalendarPicker, type DayAvailability } from "@/components/DateCalendarPicker";
 import { KingBusWordmark } from "@/components/KingBusWordmark";
 import { BRAND } from "@/lib/brand";
+import { formatPrice } from "@/lib/student-shared";
 import {
   caravansQuery,
   profileQuery,
@@ -29,7 +37,19 @@ import { useStudentFavorites } from "@/hooks/use-student-favorites";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 
+/** Recherche dans l'adresse : ?de=Dakar&vers=Ziguinchor&date=2026-12-09 (partageable). */
+const searchSchema = z.object({
+  de: z.string().trim().max(60).optional().catch(undefined),
+  vers: z.string().trim().max(60).optional().catch(undefined),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .catch(undefined),
+});
+
 export const Route = createFileRoute("/")({
+  validateSearch: (search) => searchSchema.parse(search),
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(caravansQuery),
@@ -83,8 +103,6 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-type Direction = "all" | "dkr-zig" | "zig-dkr";
-
 const dayLabelFmt = new Intl.DateTimeFormat("fr-FR", {
   weekday: "short",
   day: "numeric",
@@ -94,14 +112,36 @@ const dayLabelFmt = new Intl.DateTimeFormat("fr-FR", {
 
 /** Jour du départ (AAAA-MM-JJ, heure de Dakar = UTC). */
 const dayKey = (c: CaravanView) => new Date(c.departureAt).toISOString().slice(0, 10);
+const todayKey = () => new Date().toISOString().slice(0, 10);
 
 const dayLabel = (key: string) => {
   const label = dayLabelFmt.format(new Date(`${key}T12:00:00Z`));
-  return label.charAt(0).toUpperCase() + label.slice(1);
+  return label.charAt(0).toUpperCase() + label.slice(1).replace(/\./g, "");
+};
+const dayTitle = (key: string) => {
+  const today = todayKey();
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+  if (key === today) return "Aujourd'hui";
+  if (key === tomorrow) return "Demain";
+  return dayLabel(key);
 };
 
-const isDirection = (c: CaravanView, from: string, to: string) =>
-  c.from.toLowerCase().includes(from) && c.to.toLowerCase().includes(to);
+const norm = (s: string) =>
+  s
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+/** On monte au départ du car ou à une de ses escales. */
+const boardsAt = (c: CaravanView, city: string) =>
+  !city || norm(c.from) === norm(city) || c.stops.some((s) => norm(s.city) === norm(city));
+const goesTo = (c: CaravanView, city: string) => !city || norm(c.to) === norm(city);
+/** Prix pour la ville de montée choisie (le prix d'une escale peut différer). */
+const priceFrom = (c: CaravanView, city: string) => {
+  if (!city || norm(c.from) === norm(city)) return c.price;
+  return c.stops.find((s) => norm(s.city) === norm(city))?.price_fcfa || c.price;
+};
 
 function Index() {
   const { data: caravanes } = useSuspenseQuery(caravansQuery);
@@ -119,28 +159,157 @@ function Index() {
     access?.isAdmin || access?.isOrganizer || access?.roles?.includes("organizer")
   );
 
-  const [direction, setDirection] = useState<Direction>("all");
-  const [day, setDay] = useState<string>("all");
+  const queryClient = useQueryClient();
+  const navigate = Route.useNavigate();
+  const search = Route.useSearch();
+  const applied = { from: search.de ?? "", to: search.vers ?? "", date: search.date ?? "" };
+  const isFiltered = !!(applied.from || applied.to || applied.date);
+
+  // Le formulaire garde ses choix jusqu'à « Rechercher »
+  const [from, setFrom] = useState(applied.from);
+  const [to, setTo] = useState(applied.to);
+  const [day, setDay] = useState(applied.date);
+  const [error, setError] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    setFrom(search.de ?? "");
+    setTo(search.vers ?? "");
+    setDay(search.date ?? "");
+  }, [search.de, search.vers, search.date]);
+
   const { favorites, toggle } = useStudentFavorites();
+  const upcoming = useMemo(() => caravanes.filter((c) => dayKey(c) >= todayKey()), [caravanes]);
 
-  const days = useMemo(
-    () => Array.from(new Set(caravanes.map(dayKey))).sort(),
-    [caravanes],
+  // Villes proposées : départs, escales (montée possible) et arrivées
+  const cities = useMemo(() => {
+    const origin = new Map<string, { name: string; count: number; stop: boolean }>();
+    const dest = new Map<string, { name: string; count: number }>();
+    for (const c of upcoming) {
+      const o = origin.get(norm(c.from));
+      origin.set(norm(c.from), { name: c.from.trim(), count: (o?.count ?? 0) + 1, stop: false });
+      for (const st of c.stops) {
+        if (!st.city.trim()) continue;
+        const k = norm(st.city);
+        const e = origin.get(k);
+        origin.set(k, { name: e?.name ?? st.city.trim(), count: (e?.count ?? 0) + 1, stop: e ? e.stop : true });
+      }
+      const d = dest.get(norm(c.to));
+      dest.set(norm(c.to), { name: c.to.trim(), count: (d?.count ?? 0) + 1 });
+    }
+    const plural = (n: number) => `${n} départ${n > 1 ? "s" : ""} à venir`;
+    const all = { value: "", label: "Toutes les villes", icon: <MapPin className="size-4 text-[#9BA0AC]" /> };
+    return {
+      from: [
+        all,
+        ...[...origin.values()]
+          .sort((a, b) => Number(a.stop) - Number(b.stop) || b.count - a.count)
+          .map((o) => ({
+            value: o.name,
+            label: o.name,
+            hint: o.stop ? `Escale · montée possible · ${plural(o.count)}` : plural(o.count),
+            group: o.stop ? "Escales" : "Gares de départ",
+            icon: <MapPin className="size-4 text-kb-yellow" />,
+          })),
+      ] as Choice[],
+      to: [
+        all,
+        ...[...dest.values()]
+          .sort((a, b) => b.count - a.count)
+          .map((d) => ({ value: d.name, label: d.name, hint: plural(d.count), icon: <MapPin className="size-4 text-kb-yellow" /> })),
+      ] as Choice[],
+    };
+  }, [upcoming]);
+
+  // Jours disponibles pour le trajet choisi dans le formulaire
+  const availability = useMemo(() => {
+    const m = new Map<string, DayAvailability>();
+    for (const c of upcoming) {
+      if (!boardsAt(c, from) || !goesTo(c, to) || c.seatsLeft === 0) continue;
+      const k = dayKey(c);
+      const e = m.get(k);
+      m.set(k, { count: (e?.count ?? 0) + 1, minPrice: Math.min(e?.minPrice ?? Infinity, priceFrom(c, from)) });
+    }
+    return m;
+  }, [upcoming, from, to]);
+
+  const routeMatches = useMemo(
+    () =>
+      upcoming
+        .filter((c) => boardsAt(c, applied.from) && goesTo(c, applied.to))
+        .sort((a, b) => a.departureAt.localeCompare(b.departureAt)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [upcoming, applied.from, applied.to],
   );
+  const results = useMemo(
+    () => (applied.date ? routeMatches.filter((c) => dayKey(c) === applied.date) : routeMatches),
+    [routeMatches, applied.date],
+  );
+  const groups = useMemo(() => {
+    const g: { key: string; items: CaravanView[] }[] = [];
+    for (const c of results) {
+      const k = dayKey(c);
+      const last = g.at(-1);
+      if (last && last.key === k) last.items.push(c);
+      else g.push({ key: k, items: [c] });
+    }
+    return g;
+  }, [results]);
+  // Pas de départ ce jour-là : les jours les plus proches sur ce trajet
+  const otherDays = useMemo(() => {
+    if (!applied.date || results.length > 0) return [];
+    const days = [...new Set(routeMatches.filter((c) => c.seatsLeft > 0).map(dayKey))];
+    const target = Date.parse(`${applied.date}T00:00:00Z`);
+    return days.sort((a, b) => Math.abs(Date.parse(a) - target) - Math.abs(Date.parse(b) - target)).slice(0, 4).sort();
+  }, [routeMatches, results.length, applied.date]);
 
-  const results = useMemo(() => {
-    return caravanes
-      .filter((c) => {
-        if (direction === "dkr-zig" && !isDirection(c, "dakar", "ziguinchor")) return false;
-        if (direction === "zig-dkr" && !isDirection(c, "ziguinchor", "dakar")) return false;
-        if (day !== "all" && dayKey(c) !== day) return false;
-        return true;
-      })
-      .sort((a, b) => a.departureAt.localeCompare(b.departureAt));
-  }, [direction, day, caravanes]);
+  const swap = () => {
+    setError(null);
+    if (!from && !to) {
+      const first = upcoming[0];
+      if (first) {
+        setFrom(first.to.trim());
+        setTo(first.from.trim());
+      }
+      return;
+    }
+    setFrom(to);
+    setTo(from);
+  };
+
+  const runSearch = async (next = { from, to, date: day }) => {
+    if (next.from && next.to && norm(next.from) === norm(next.to)) {
+      setError("La ville de départ et la ville d'arrivée sont identiques.");
+      return;
+    }
+    setError(null);
+    setSearching(true);
+    try {
+      // Places restantes à jour au moment de la recherche
+      await queryClient.refetchQueries({ queryKey: caravansQuery.queryKey });
+    } catch {
+      // On garde les données déjà affichées
+    }
+    await navigate({
+      search: { de: next.from || undefined, vers: next.to || undefined, date: next.date || undefined },
+      resetScroll: false,
+    });
+    setSearching(false);
+    document.getElementById("departures")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const clearSearch = () => {
+    setError(null);
+    void navigate({ search: {}, resetScroll: false });
+  };
+
+  const summary = [
+    applied.from || applied.to ? `${applied.from || "Toutes villes"} → ${applied.to || "toutes villes"}` : null,
+    applied.date ? dayLabel(applied.date) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const firstName = profile?.full_name?.trim().split(/\s+/)[0];
-  const [fromCity, toCity] = direction === "zig-dkr" ? ["Ziguinchor", "Dakar"] : ["Dakar", "Ziguinchor"];
 
   const headerButton =
     "inline-flex h-11 items-center gap-1.5 rounded-[14px] border border-kb-line bg-kb-ink-2 px-3 text-xs font-extrabold text-white transition-colors hover:bg-kb-line";
@@ -239,110 +408,199 @@ function Index() {
 
       {/* Carte de recherche */}
       <div className="relative z-10 mx-auto -mt-5 max-w-5xl px-4">
-        <div className="mx-auto flex max-w-2xl flex-col gap-2.5 rounded-[22px] bg-card p-3.5 shadow-[0_12px_30px_rgba(14,15,19,0.14)]">
-          <div className="flex items-center gap-2">
-            <div className="flex flex-1 flex-col rounded-[14px] bg-[#F3F4F6] px-3 py-2">
-              <span className="text-[10.5px] font-bold tracking-[0.04em] text-muted-foreground">DÉPART</span>
-              <span className="text-[15px] font-extrabold">{fromCity}</span>
-            </div>
+        <form
+          role="search"
+          aria-label="Rechercher un départ"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void runSearch();
+          }}
+          className="mx-auto flex max-w-2xl flex-col gap-2.5 rounded-[22px] bg-card p-3.5 shadow-[0_12px_30px_rgba(14,15,19,0.14)]"
+        >
+          <div className="relative flex items-stretch gap-2">
+            <ChoicePicker
+              value={from}
+              onChange={(v) => {
+                setFrom(v);
+                setError(null);
+              }}
+              options={cities.from}
+              title="Ville de départ"
+              description="Vous pouvez aussi monter à une escale."
+              searchPlaceholder="Dakar, Kaolack…"
+              aria-label={`Ville de départ : ${from || "toutes les villes"}`}
+              className="flex min-w-0 flex-1 flex-col rounded-[14px] bg-[#F3F4F6] px-3 py-2 transition-colors hover:bg-[#E9EBEF]"
+              renderTrigger={() => (
+                <>
+                  <span className="text-[10.5px] font-bold tracking-[0.04em] text-muted-foreground">DÉPART</span>
+                  <span className={cn("truncate text-[15px] font-extrabold", !from && "text-[#9BA0AC]")}>
+                    {from || "Toutes villes"}
+                  </span>
+                </>
+              )}
+            />
             <button
               type="button"
-              aria-label="Inverser le trajet"
-              onClick={() => setDirection(direction === "zig-dkr" ? "dkr-zig" : "zig-dkr")}
-              className="grid size-10 shrink-0 place-items-center rounded-full bg-kb-ink text-kb-yellow transition-transform active:rotate-180"
+              aria-label="Inverser départ et arrivée"
+              onClick={swap}
+              className="grid size-10 shrink-0 self-center place-items-center rounded-full bg-kb-ink text-kb-yellow transition-transform active:rotate-180"
             >
               <ArrowLeftRight className="size-[18px]" strokeWidth={2.4} />
             </button>
-            <div className="flex flex-1 flex-col rounded-[14px] bg-[#F3F4F6] px-3 py-2 text-right">
-              <span className="text-[10.5px] font-bold tracking-[0.04em] text-muted-foreground">ARRIVÉE</span>
-              <span className="text-[15px] font-extrabold">{toCity}</span>
-            </div>
+            <ChoicePicker
+              value={to}
+              onChange={(v) => {
+                setTo(v);
+                setError(null);
+              }}
+              options={cities.to}
+              title="Ville d'arrivée"
+              searchPlaceholder="Ziguinchor…"
+              align="end"
+              aria-label={`Ville d'arrivée : ${to || "toutes les villes"}`}
+              className="flex min-w-0 flex-1 flex-col rounded-[14px] bg-[#F3F4F6] px-3 py-2 text-right transition-colors hover:bg-[#E9EBEF]"
+              renderTrigger={() => (
+                <>
+                  <span className="text-[10.5px] font-bold tracking-[0.04em] text-muted-foreground">ARRIVÉE</span>
+                  <span className={cn("truncate text-[15px] font-extrabold", !to && "text-[#9BA0AC]")}>
+                    {to || "Toutes villes"}
+                  </span>
+                </>
+              )}
+            />
           </div>
 
-          <p className="-mt-0.5 px-1 text-xs font-semibold text-muted-foreground">
-            {direction === "all" ? (
-              "Les deux sens sont affichés · touchez ⇄ pour choisir"
-            ) : (
+          <DateCalendarPicker
+            value={day}
+            onChange={setDay}
+            availability={availability}
+            trigger={(open) => (
               <button
                 type="button"
-                onClick={() => setDirection("all")}
-                className="font-bold text-[#8A6400] underline-offset-2 hover:underline"
+                aria-label={`Date du voyage : ${day ? dayLabel(day) : "toutes les dates"}`}
+                className="flex items-center gap-2.5 rounded-[14px] bg-[#F3F4F6] px-3 py-2 text-left transition-colors hover:bg-[#E9EBEF]"
               >
-                Afficher les deux sens
+                <CalendarDays className="size-[18px] shrink-0" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-[10.5px] font-bold tracking-[0.04em] text-muted-foreground">DATE</span>
+                  <span className="truncate text-sm font-extrabold">
+                    {day ? dayTitle(day) : "Toutes les dates"}
+                    {day && availability.get(day) && (
+                      <span className="font-semibold text-muted-foreground">
+                        {" "}
+                        · {availability.get(day)!.count} départ{availability.get(day)!.count > 1 ? "s" : ""}
+                      </span>
+                    )}
+                  </span>
+                </span>
+                <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
               </button>
             )}
-          </p>
+          />
 
-          <label className="flex items-center gap-2.5 rounded-[14px] bg-[#F3F4F6] px-3 py-2">
-            <CalendarDays className="size-[18px] shrink-0" />
-            <span className="flex flex-1 flex-col">
-              <span className="text-[10.5px] font-bold tracking-[0.04em] text-muted-foreground">DATE</span>
-              <select
-                value={day}
-                onChange={(e) => setDay(e.target.value)}
-                className="-ml-1 w-full cursor-pointer appearance-none bg-transparent text-sm font-extrabold focus:outline-none"
-              >
-                <option value="all">Toutes les dates</option>
-                {days.map((d) => (
-                  <option key={d} value={d}>
-                    {dayLabel(d)}
-                  </option>
-                ))}
-              </select>
-            </span>
-          </label>
+          {error && (
+            <p role="alert" className="px-1 text-xs font-bold text-red-700">
+              {error}
+            </p>
+          )}
 
-          <a
-            href="#departures"
-            className="flex h-[50px] items-center justify-center gap-2 rounded-[14px] bg-kb-yellow text-[15px] font-extrabold tracking-[0.04em] text-kb-ink transition-[filter] hover:brightness-105"
+          <button
+            type="submit"
+            disabled={searching}
+            className="flex h-[50px] items-center justify-center gap-2 rounded-[14px] bg-kb-yellow text-[15px] font-extrabold tracking-[0.04em] text-kb-ink transition-[filter] hover:brightness-105 disabled:opacity-80"
           >
-            <Search className="size-[18px]" strokeWidth={2.6} />
-            RECHERCHER
-          </a>
-        </div>
+            {searching ? (
+              <>
+                <Loader2 className="size-[18px] animate-spin" strokeWidth={2.6} /> RECHERCHE…
+              </>
+            ) : (
+              <>
+                <Search className="size-[18px]" strokeWidth={2.6} /> RECHERCHER
+              </>
+            )}
+          </button>
+        </form>
       </div>
 
       <main className="mx-auto max-w-5xl space-y-8 px-4 pt-6">
 
-        {/* Prochains départs */}
-        <section id="departures" className="scroll-mt-4 space-y-2.5">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-[17px] font-extrabold tracking-tight text-foreground">
-              Prochains départs
-            </h2>
-            <span className="text-xs font-bold text-muted-foreground">
-              {results.length} départ{results.length > 1 ? "s" : ""}
-            </span>
+        {/* Départs / résultats */}
+        <section id="departures" aria-live="polite" className="scroll-mt-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-[17px] font-extrabold tracking-tight text-foreground">
+                {isFiltered ? "Résultats" : "Prochains départs"}
+              </h2>
+              {isFiltered && <p className="truncate text-xs font-semibold text-muted-foreground">{summary}</p>}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="text-xs font-bold text-muted-foreground">
+                {results.length} départ{results.length > 1 ? "s" : ""}
+              </span>
+              {isFiltered && (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  className="inline-flex h-8 items-center gap-1 rounded-full bg-card px-3 text-xs font-extrabold text-foreground shadow-[0_1px_3px_rgba(14,15,19,0.08)]"
+                >
+                  <X className="size-3.5" /> Effacer
+                </button>
+              )}
+            </div>
           </div>
 
           {results.length === 0 ? (
-            <div className="rounded-[18px] border border-dashed border-border bg-card p-8 text-center">
+            <div className="rounded-[18px] border border-dashed border-border bg-card p-6 text-center sm:p-8">
               <p className="text-base font-extrabold text-foreground">
-                Aucun départ pour cette recherche.
+                {applied.date && routeMatches.length > 0
+                  ? `Aucun départ disponible le ${dayLabel(applied.date).toLowerCase()}`
+                  : "Aucun départ programmé sur ce trajet pour le moment"}
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                King-Bus roule tous les jours entre Dakar et Ziguinchor. Essayez l'autre sens ou une autre date.
-              </p>
+              {otherDays.length > 0 ? (
+                <>
+                  <p className="mt-1 text-xs text-muted-foreground">Les dates les plus proches avec des places :</p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    {otherDays.map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => void runSearch({ from: applied.from, to: applied.to, date: k })}
+                        className="rounded-[12px] bg-kb-ink px-4 py-2 text-xs font-extrabold text-white"
+                      >
+                        {dayTitle(k)}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  King-Bus roule tous les jours entre Dakar et Ziguinchor. Essayez l'autre sens ou une autre ville.
+                </p>
+              )}
               <button
                 type="button"
-                onClick={() => {
-                  setDirection("all");
-                  setDay("all");
-                }}
+                onClick={clearSearch}
                 className="mt-4 inline-flex items-center rounded-[14px] bg-kb-yellow px-5 py-2.5 text-xs font-extrabold text-kb-ink transition-[filter] hover:brightness-105"
               >
-                Afficher tous les départs
+                Voir tous les départs
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-              {results.map((c) => (
-                <DepartRow
-                  key={c.id}
-                  caravane={c}
-                  favorite={favorites.includes(c.id)}
-                  onToggleFavorite={toggle}
-                />
+            <div className="space-y-4">
+              {groups.map((g) => (
+                <div key={g.key} className="space-y-2">
+                  <h3 className="flex items-baseline gap-2 px-1 text-xs font-extrabold uppercase tracking-[0.12em] text-muted-foreground">
+                    {dayTitle(g.key)}
+                    <span className="font-bold normal-case tracking-normal text-[#9BA0AC]">
+                      · dès {formatPrice(Math.min(...g.items.map((c) => priceFrom(c, applied.from))))} F
+                    </span>
+                  </h3>
+                  <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                    {g.items.map((c) => (
+                      <DepartRow key={c.id} caravane={{ ...c, price: priceFrom(c, applied.from) }} favorite={favorites.includes(c.id)} onToggleFavorite={toggle} />
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           )}

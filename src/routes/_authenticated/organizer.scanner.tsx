@@ -18,10 +18,13 @@ import {
   MapPin,
   Clock,
   Check,
+  Bus,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Html5Qrcode } from "html5-qrcode";
 import { KpiCard, PageHeader, Panel, ProgressBar } from "@/components/organizer/ui";
+import { ChoicePicker } from "@/components/ChoicePicker";
 import { orgTodayQuery } from "@/lib/dash-queries";
 import { organizerScanTicket } from "@/lib/organizer.functions";
 import { cn } from "@/lib/utils";
@@ -459,25 +462,32 @@ function ScannerPage() {
 
       {activeCaravans.length > 1 && (
         <div className="mb-4 animate-in fade-in slide-in-from-top-2">
-          <label className="mb-1.5 block text-sm font-bold text-muted-foreground">
-            Départ à contrôler :
-          </label>
-          <div className="relative">
-            <select
-              value={selectedCaravanId}
-              onChange={(e) => setSelectedCaravanId(e.target.value)}
-              className="w-full h-12 appearance-none rounded-2xl border-2 border-primary/20 bg-primary/5 px-4 pr-10 text-sm font-extrabold text-primary outline-none transition-all hover:border-primary/40 focus:border-primary focus:bg-primary/10 focus:ring-4 focus:ring-primary/20"
-            >
-              {activeCaravans.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.route} ({new Date(c.departureAt).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })})
-                </option>
-              ))}
-            </select>
-            <div className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-primary">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </div>
-          </div>
+          <p className="mb-1.5 text-sm font-bold text-muted-foreground">Départ à contrôler</p>
+          <ChoicePicker
+            value={selectedCaravanId}
+            onChange={setSelectedCaravanId}
+            title="Départ à contrôler"
+            description="Les billets scannés sont vérifiés pour ce départ."
+            options={activeCaravans.map((c) => ({
+              value: c.id,
+              label: c.route,
+              hint: `${new Date(c.departureAt).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Dakar" })} · ${c.boarded}/${c.tickets} à bord`,
+              icon: <Bus className="size-4 text-kb-yellow" />,
+            }))}
+            className="flex h-14 w-full items-center rounded-[16px] border-2 border-kb-ink/10 bg-white px-3 transition-colors hover:border-kb-ink/25"
+            renderTrigger={(sel, open) => (
+              <span className="flex w-full items-center gap-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-kb-ink">
+                  <Bus className="size-4 text-kb-yellow" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-extrabold text-[#121317]">{sel?.label ?? "Choisir un départ"}</span>
+                  {sel?.hint && <span className="block truncate text-xs font-semibold text-[#5B6070]">{sel.hint}</span>}
+                </span>
+                <ChevronDown className={cn("size-4 shrink-0 text-[#5B6070] transition-transform", open && "rotate-180")} />
+              </span>
+            )}
+          />
         </div>
       )}
 
@@ -572,18 +582,15 @@ function ScannerPage() {
                 </div>
 
                 {cameras.length > 1 && (
-                  <select
-                    value={selectedCameraId}
-                    onChange={(e) => handleCameraChange(e.target.value)}
-                    className="h-8 max-w-[170px] rounded-xl border border-border bg-card px-2 text-xs font-semibold text-foreground outline-none"
-                  >
-                    <option value="">Changer caméra</option>
-                    {cameras.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
+                  <ChoicePicker
+                    value={selectedCameraId || null}
+                    onChange={handleCameraChange}
+                    title="Choisir la caméra"
+                    align="end"
+                    options={cameras.map((c) => ({ value: c.id, label: c.label, icon: <Camera className="size-4 text-[#5B6070]" /> }))}
+                    placeholder="Changer de caméra"
+                    className="h-9 w-auto max-w-[190px] gap-1.5 rounded-full px-3 text-xs"
+                  />
                 )}
               </div>
 

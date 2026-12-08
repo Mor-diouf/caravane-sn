@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { ChoicePicker } from "@/components/ChoicePicker";
 import type { IntermediateStop } from "@/lib/student-shared";
 import type { BusLayout } from "@/features/bus-configurator/types";
 import type { SavedBusTemplate } from "@/features/bus-configurator/types";
@@ -409,25 +410,31 @@ export function DepartureForm({
           </button>
         }
       >
-        <select value="" onChange={(e) => applyTemplate(e.target.value)} className={fieldCls}>
-          <option value="">Choisir un modèle de bus…</option>
-          {savedTemplates.length > 0 && (
-            <optgroup label="Modèles de la compagnie">
-              {savedTemplates.map((t) => (
-                <option key={t.id} value={`custom:${t.id}`}>
-                  {t.name} ({t.capacity} places)
-                </option>
-              ))}
-            </optgroup>
-          )}
-          <optgroup label="Modèles standards">
-            {BUS_PRESETS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.seats.length} places)
-              </option>
-            ))}
-          </optgroup>
-        </select>
+        <ChoicePicker
+          value={null}
+          onChange={applyTemplate}
+          title="Modèle de bus"
+          description="Le plan des sièges est appliqué au départ ; vous pourrez l'ajuster dans le Studio."
+          placeholder="Choisir un modèle de bus…"
+          searchPlaceholder="Nom du modèle, nombre de places…"
+          options={[
+            ...savedTemplates.map((t) => ({
+              value: `custom:${t.id}`,
+              label: t.name,
+              hint: `${t.capacity} places`,
+              group: "Modèles de la compagnie",
+              icon: <Bus className="size-4 text-kb-yellow" />,
+            })),
+            ...BUS_PRESETS.map((p) => ({
+              value: p.id,
+              label: p.name,
+              hint: `${p.seats.length} places`,
+              group: "Modèles standards",
+              icon: <Bus className="size-4 text-[#5B6070]" />,
+            })),
+          ]}
+          className="h-12 rounded-[14px]"
+        />
         {hasBookings && (
           <p className="mt-2 text-[11px] text-[#5B6070]">
             Des sièges sont déjà réservés : ils resteront à leur place avec le même numéro.

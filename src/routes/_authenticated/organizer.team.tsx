@@ -17,6 +17,7 @@ import {
   type StaffRole,
 } from "@/lib/staff-roles";
 import { cn } from "@/lib/utils";
+import { ChoicePicker } from "@/components/ChoicePicker";
 
 const ROLE_SHORT: Record<StaffRole, string> = {
   direction: "Dir.",
@@ -130,19 +131,17 @@ function TeamPage() {
                         {m.role ? ROLE_LABELS[m.role] : "Sans rôle"}
                       </span>
                     ) : (
-                      <select
+                      <ChoicePicker
                         aria-label={`Rôle de ${m.name}`}
                         value={m.role}
                         disabled={roleMutation.isPending}
-                        onChange={(e) => roleMutation.mutate({ memberId: m.id, role: e.target.value as StaffRole })}
-                        className="h-10 flex-1 rounded-full border border-[#E3E5EA] bg-white px-3 text-xs font-extrabold sm:h-9 sm:flex-none text-[#121317] outline-none focus:border-kb-ink"
-                      >
-                        {ROLES.map((r) => (
-                          <option key={r} value={r}>
-                            {ROLE_LABELS[r]}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(r) => r !== m.role && roleMutation.mutate({ memberId: m.id, role: r })}
+                        title={`Rôle de ${m.name}`}
+                        description="Ce que la personne peut voir et faire dans l'espace."
+                        align="end"
+                        options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r], hint: ROLE_DESCRIPTIONS[r] }))}
+                        className="h-10 flex-1 rounded-full px-3.5 text-xs font-extrabold sm:h-9 sm:w-44 sm:flex-none"
+                      />
                     )}
 
                     {!locked &&
