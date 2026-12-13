@@ -12,4 +12,10 @@ export const BRAND = {
   heroImage: "/images/king-bus/hero.jpg",
   phoneDisplay: "78 188 01 02",
   whatsapp: "221781880102",
+  /**
+   * ID client OAuth Google de type « Application Web » (Google Cloud > Clients),
+   * le même que dans Supabase. Public, ce n'est pas le code secret. Sert à la
+   * connexion Google dans l'application Android ; vide = bouton masqué dans l'app.
+   */
+  googleWebClientId: "946475540356-o2vblvcm13c6mu61qm7m5b2jpjp1h9j6.apps.googleusercontent.com",
 } as const;

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">King Bus</string>
+    <string name="title_activity_main">King Bus</string>
+    <string name="package_name">sn.kingbus.app</string>
+    <string name="custom_url_scheme">sn.kingbus.app</string>
+</resources>

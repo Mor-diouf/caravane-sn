@@ -6,6 +6,12 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { accessQuery } from "@/lib/dash-queries";
+import {
+  detectGoogleMode,
+  isGoogleCancel,
+  signInWithGoogle,
+  type GoogleMode,
+} from "@/lib/google-login";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/auth")({
@@ -39,15 +45,10 @@ function AuthPage() {
   const [phone, setPhone] = useState("");
   const [pending, setPending] = useState(false);
   const [googlePending, setGooglePending] = useState(false);
-  // Google refuse la connexion dans une vue web intégrée (application Android King-Bus) :
-  // le bouton n'apparaît que dans un vrai navigateur.
-  const [googleAvailable, setGoogleAvailable] = useState(false);
-  useEffect(() => {
-    const capacitor = (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-    const inAppWebView =
-      capacitor?.isNativePlatform?.() === true || /; wv\)/.test(navigator.userAgent);
-    setGoogleAvailable(!inAppWebView);
-  }, []);
+  // Navigateur : OAuth classique. Application Android : module Google natif s'il est
+  // présent (nouvelle version de l'app), sinon pas de bouton.
+  const [googleMode, setGoogleMode] = useState<GoogleMode>("none");
+  useEffect(() => setGoogleMode(detectGoogleMode()), []);
 
   const { data: access, isFetching: isFetchingAccess } = useQuery({
     ...accessQuery(),
@@ -99,17 +100,20 @@ function AuthPage() {
 
   const continueWithGoogle = async () => {
     setGooglePending(true);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth`,
-        queryParams: { prompt: "select_account" },
-      },
-    });
-    // En cas de succès, le navigateur part chez Google : rien d'autre à faire ici.
-    if (error) {
+    try {
+      await signInWithGoogle(googleMode);
+      // Navigateur : la page part chez Google. Application : la session est ouverte,
+      // la redirection se fait plus haut dès que l'utilisateur est connu.
+      if (googleMode === "native") {
+        setGooglePending(false);
+        toast.success("Connexion réussie");
+      }
+    } catch (error) {
       setGooglePending(false);
-      toast.error("Connexion Google impossible", { description: error.message });
+      if (isGoogleCancel(error)) return;
+      toast.error("Connexion Google impossible", {
+        description: error instanceof Error ? error.message : undefined,
+      });
     }
   };
 
@@ -138,7 +142,7 @@ function AuthPage() {
 
       <main className="relative z-10 mx-auto -mt-10 max-w-lg px-5 pb-16">
         <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-lifted">
-          {googleAvailable && (
+          {googleMode !== "none" && (
             <>
               <button
                 type="button"

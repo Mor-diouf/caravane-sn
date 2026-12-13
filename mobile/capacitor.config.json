@@ -1,0 +1,21 @@
+{
+  "appId": "sn.kingbus.app",
+  "appName": "King Bus",
+  "webDir": "www",
+  "backgroundColor": "#FCFAEB",
+  "server": {
+    "url": "https://caravane-sn-indol.vercel.app",
+    "errorPath": "erreur.html"
+  },
+  "android": {
+    "path": "android-app",
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native"
+    }
+  }
+}

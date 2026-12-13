@@ -1,0 +1,18 @@
+{
+  "name": "king-bus-mobile",
+  "private": true,
+  "version": "1.1.0",
+  "description": "Application Android King-Bus : ouvre le site et ajoute la connexion Google native.",
+  "scripts": {
+    "sync": "cap sync android",
+    "apk": "cap sync android && cd android-app && gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.3.8",
+    "@capacitor/core": "8.3.8",
+    "@capgo/capacitor-social-login": "8.7.13"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.8"
+  }
+}

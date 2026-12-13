@@ -1,0 +1,5 @@
+node_modules/
+# Ancien projet Android (seulement des fichiers compilés, remplacé par android-app/)
+android/
+# Les APK se partagent à part, pas dans git
+*.apk
