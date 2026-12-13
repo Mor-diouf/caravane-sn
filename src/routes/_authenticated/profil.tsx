@@ -2,69 +2,51 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BadgeCheck,
   Bus,
   Camera,
-  Check,
   ChevronRight,
+  GraduationCap,
   Heart,
-  HelpCircle,
   Loader2,
   LogOut,
   Mail,
   Pencil,
   Phone,
-  Route as RouteIcon,
-  Settings,
   Shield,
   TicketCheck,
   Trash2,
-  Wallet,
   X,
-  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { GainsCard, GainsHistory } from "@/components/MyGains";
 import { UniversityMark } from "@/components/UniversityMark";
-import { formatPrice, type ProfileUpdate } from "@/lib/student-shared";
+import type { ProfileUpdate } from "@/lib/student-shared";
 import {
   favoritesQuery,
+  gainsQuery,
   profileQuery,
   ticketsQuery,
   universitiesQuery,
 } from "@/lib/student-queries";
 import { accessQuery } from "@/lib/dash-queries";
-import { updateMyProfile, requestOrganizerAccount } from "@/lib/student.functions";
+import { updateMyProfile } from "@/lib/student.functions";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/profil")({
   head: () => ({
     meta: [
-      { title: "Mon Compte — KING-BUS 2.0" },
+      { title: "Mon compte — KING-BUS" },
       {
         name: "description",
-        content:
-          "Gérez votre compte voyageur, vos coordonnées et vos billets de bus KING-BUS 2.0.",
+        content: "Vos gains King-Bus, vos billets et vos informations de voyageur.",
       },
-      { property: "og:title", content: "Mon Compte — KING-BUS 2.0" },
-      {
-        property: "og:description",
-        content:
-          "Espace voyageur officiel KING-BUS 2.0 : départs Dakar ⇄ Ziguinchor, e-billets et profil.",
-      },
+      { property: "og:title", content: "Mon compte — KING-BUS" },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Profil,
 });
-
-
-const links = [
-  { icon: TicketCheck, label: "Historique des trajets", to: "/billets" as const },
-  { icon: Heart, label: "Mes favoris", to: "/favoris" as const },
-];
-
 
 function initials(name: string) {
   return (
@@ -73,7 +55,7 @@ function initials(name: string) {
       .filter(Boolean)
       .slice(0, 2)
       .map((p) => p[0]?.toUpperCase() ?? "")
-      .join("") || "É"
+      .join("") || "KB"
   );
 }
 
@@ -83,30 +65,16 @@ async function compressAvatar(file: File, maxSize = 400, quality = 0.85): Promis
     reader.onload = (ev) => {
       const img = new Image();
       img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
         const canvas = document.createElement("canvas");
-        let width = img.width;
-        let height = img.height;
-
-        if (width > height) {
-          if (width > maxSize) {
-            height = Math.round((height * maxSize) / width);
-            width = maxSize;
-          }
-        } else {
-          if (height > maxSize) {
-            width = Math.round((width * maxSize) / height);
-            height = maxSize;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
         const ctx = canvas.getContext("2d");
         if (!ctx) {
           resolve(ev.target?.result as string);
           return;
         }
-        ctx.drawImage(img, 0, 0, width, height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         resolve(canvas.toDataURL("image/jpeg", quality));
       };
       img.onerror = reject;
@@ -126,42 +94,23 @@ type Draft = {
   avatar_url: string | null;
 };
 
+const iconTile = "grid size-9 shrink-0 place-items-center rounded-[12px] bg-kb-ink text-kb-yellow";
+const rowClass =
+  "flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[#F3F4F6]";
+
 function Profil() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { signOut } = useAuth();
   const { data: profile, isLoading } = useQuery(profileQuery);
+  const { data: gains, error: gainsError } = useQuery(gainsQuery);
   const { data: access } = useQuery(accessQuery());
   const { data: bookings = [] } = useQuery(ticketsQuery);
   const { data: favorites = [] } = useQuery(favoritesQuery);
   const { data: universities = [] } = useQuery(universitiesQuery);
 
-  const dynamicActions = useMemo(() => {
-    const base: Array<{ icon: any; label: string; hint: string; to?: any }> = [
-      { icon: Shield, label: "Sécurité et confidentialité", hint: "Mot de passe, appareils" },
-      { icon: Settings, label: "Paramètres du compte", hint: "Langue, données" },
-      { icon: HelpCircle, label: "Aide et support", hint: "FAQ, WhatsApp support" },
-    ];
-    const top = [];
-    if (access?.isAdmin) {
-      top.push({ icon: Shield, label: "Espace Super Admin", hint: "Gestion globale du système", to: "/admin" as const });
-    }
-    // Show King Bus portal only for admins or organizers
-    if (access?.isAdmin || access?.isOrganizer || access?.roles?.includes("organizer")) {
-      top.push({
-        icon: Bus,
-        label: "Portail Exploitation KING-BUS 2.0",
-        hint: "Départs Dakar ⇄ Ziguinchor, recettes, manifeste et scanner",
-        to: "/organizer/dashboard" as const,
-      });
-    }
-    return [...top, ...base];
-  }, [access]);
-
   const avatarInputRef = useRef<HTMLInputElement>(null);
-  const modalAvatarInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft>({
     full_name: "",
@@ -171,29 +120,6 @@ function Profil() {
     university_id: null,
     avatar_url: null,
   });
-
-  const [orgModalOpen, setOrgModalOpen] = useState(false);
-  const [orgForm, setOrgForm] = useState({ name: "", phone: "", studentCard: "", idCard: "" });
-
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>, isModal = false) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      setIsUploadingAvatar(true);
-      const compressed = await compressAvatar(file);
-      if (isModal) {
-        setDraft((d) => ({ ...d, avatar_url: compressed }));
-      } else {
-        await save.mutateAsync({ avatar_url: compressed });
-        toast.success("Photo de profil mise à jour !");
-      }
-    } catch (err) {
-      toast.error("Erreur lors du chargement de l'image");
-    } finally {
-      setIsUploadingAvatar(false);
-      if (e.target) e.target.value = "";
-    }
-  };
 
   useEffect(() => {
     if (!profile) return;
@@ -205,11 +131,6 @@ function Profil() {
       university_id: profile.university_id ?? null,
       avatar_url: profile.avatar_url ?? null,
     });
-    setOrgForm((f) => ({
-      ...f,
-      name: profile.full_name ?? "",
-      phone: profile.phone ?? "",
-    }));
   }, [profile]);
 
   const save = useMutation({
@@ -225,52 +146,56 @@ function Profil() {
       }),
   });
 
-  const orgMutation = useMutation({
-    mutationFn: () =>
-      requestOrganizerAccount({
-        data: {
-          name: orgForm.name,
-          phone: orgForm.phone,
-          studentCardBase64: orgForm.studentCard,
-          idCardBase64: orgForm.idCard,
-        },
-      }),
-    onSuccess: () => {
-      setOrgModalOpen(false);
-      toast.success("Demande envoyée !", {
-        description: "Votre demande d'organisateur est en attente de validation.",
-      });
-    },
-    onError: (error) =>
-      toast.error("Erreur", {
-        description: error instanceof Error ? error.message : undefined,
-      }),
-  });
-
-  const handleFile = (e: React.ChangeEvent<HTMLInputElement>, key: "studentCard" | "idCard") => {
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>, intoDraft: boolean) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      setOrgForm((f) => ({ ...f, [key]: ev.target?.result as string }));
-    };
-    reader.readAsDataURL(file);
+    try {
+      setIsUploadingAvatar(true);
+      const compressed = await compressAvatar(file);
+      if (intoDraft) setDraft((d) => ({ ...d, avatar_url: compressed }));
+      else await save.mutateAsync({ avatar_url: compressed });
+    } catch {
+      toast.error("Erreur lors du chargement de l'image");
+    } finally {
+      setIsUploadingAvatar(false);
+      e.target.value = "";
+    }
   };
 
-  const university = universities.find((u) => u.id === profile?.university_id);
+  const upcoming = useMemo(
+    () =>
+      bookings.filter(
+        (b) =>
+          b.status === "confirmed" &&
+          b.caravan &&
+          new Date(b.caravan.departureAt).getTime() > Date.now(),
+      ).length,
+    [bookings],
+  );
 
-  const { seats, spent, destinations } = useMemo(() => {
-    let seats = 0;
-    let spent = 0;
-    const dest = new Set<string>();
-    for (const b of bookings) {
-      seats += b.seats;
-      spent += b.amount;
-      if (b.caravan) dest.add(b.caravan.to);
-    }
-    return { seats, spent, destinations: dest.size };
-  }, [bookings]);
-
+  const staffLinks = useMemo(() => {
+    const list: Array<{
+      label: string;
+      hint: string;
+      to: "/admin" | "/organizer/dashboard";
+      icon: typeof Bus;
+    }> = [];
+    if (access?.isAdmin)
+      list.push({
+        label: "Administration",
+        hint: "Gestion de la plateforme",
+        to: "/admin",
+        icon: Shield,
+      });
+    if (access?.staffRole)
+      list.push({
+        label: "Espace King-Bus",
+        hint: "Départs, réservations, scanner, caisse",
+        to: "/organizer/dashboard",
+        icon: Bus,
+      });
+    return list;
+  }, [access]);
 
   if (isLoading) {
     return (
@@ -280,105 +205,145 @@ function Profil() {
     );
   }
 
-  const abbr = university?.abbr ?? "CÉ";
-
-  const iconTile = "grid size-9 shrink-0 place-items-center rounded-[12px] bg-kb-ink text-kb-yellow";
+  const university = universities.find((u) => u.id === profile?.university_id);
+  const name = profile?.full_name?.trim() || "Voyageur";
 
   return (
     <div className="min-h-screen bg-[#F3F4F6] pb-28">
-      {/* En-tête style flyer */}
-      <header className="bg-kb-ink px-4 pb-16 pt-5 text-white">
-        <div className="mx-auto max-w-3xl">
-          <div className="flex items-center justify-between">
-            <h1 className="text-2xl font-extrabold tracking-tight">Mon compte</h1>
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-[12px] border border-kb-line bg-kb-ink-2 px-3 text-xs font-extrabold transition-colors hover:bg-kb-line"
-            >
-              <Pencil className="size-3.5 text-kb-yellow" />
-              Modifier
-            </button>
+      <header className="bg-kb-ink px-4 pb-14 pt-5 text-white">
+        <div className="mx-auto flex max-w-xl items-center gap-4">
+          <button
+            type="button"
+            onClick={() => avatarInputRef.current?.click()}
+            title="Changer la photo de profil"
+            className="relative shrink-0 overflow-hidden rounded-[18px] ring-2 ring-kb-yellow"
+          >
+            {isUploadingAvatar ? (
+              <span className="grid size-14 place-items-center bg-kb-ink-2">
+                <Loader2 className="size-5 animate-spin text-kb-yellow" />
+              </span>
+            ) : profile?.avatar_url ? (
+              <img src={profile.avatar_url} alt={name} className="size-14 object-cover" />
+            ) : (
+              <span className="grid size-14 place-items-center bg-kb-ink-2 text-lg font-extrabold text-kb-yellow">
+                {initials(name)}
+              </span>
+            )}
+            <span className="absolute bottom-0 right-0 grid size-5 place-items-center rounded-tl-lg bg-kb-yellow text-kb-ink">
+              <Camera className="size-3" />
+            </span>
+          </button>
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => handleAvatarUpload(e, false)}
+          />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-xl font-extrabold leading-tight">{name}</h1>
+            <p className="truncate text-[13px] font-semibold text-kb-mute">
+              {profile?.phone || profile?.email || "Mon compte"}
+            </p>
           </div>
-
-          <div className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
-            <div className="relative shrink-0">
-              <div
-                onClick={() => avatarInputRef.current?.click()}
-                className="group relative cursor-pointer overflow-hidden rounded-[20px] ring-2 ring-kb-yellow"
-                title="Changer la photo de profil"
-              >
-                {isUploadingAvatar ? (
-                  <div className="grid size-16 place-items-center bg-kb-ink-2">
-                    <Loader2 className="size-6 animate-spin text-kb-yellow" />
-                  </div>
-                ) : profile?.avatar_url ? (
-                  <img
-                    src={profile.avatar_url}
-                    alt={profile.full_name || "Avatar"}
-                    className="size-16 object-cover transition-opacity group-hover:opacity-85"
-                  />
-                ) : (
-                  <span className="grid size-16 place-items-center bg-kb-ink-2 text-xl font-extrabold text-kb-yellow">
-                    {initials(profile?.full_name ?? "")}
-                  </span>
-                )}
-                <div className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
-                  <Camera className="size-5 text-white" />
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => avatarInputRef.current?.click()}
-                title="Changer la photo de profil"
-                aria-label="Changer la photo de profil"
-                className="absolute -bottom-1.5 -right-1.5 grid size-7 place-items-center rounded-full bg-kb-yellow text-kb-ink transition-transform hover:scale-110 active:scale-95"
-              >
-                <Camera className="size-3.5" />
-              </button>
-              <input
-                ref={avatarInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => handleAvatarUpload(e, false)}
-              />
-            </div>
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-[19px] font-extrabold leading-tight">
-                <span className="truncate">{profile?.full_name || "Voyageur"}</span>
-                <BadgeCheck className="size-4 shrink-0 text-kb-yellow" />
-              </p>
-              <p className="truncate text-[13px] font-semibold text-kb-mute">
-                {university?.name ?? "Université non renseignée"}
-              </p>
-              <p className="truncate text-[11px] font-semibold text-kb-mute/70">
-                {profile?.student_id || "Numéro étudiant à compléter"}
-              </p>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[12px] border border-kb-line bg-kb-ink-2 px-3 text-xs font-extrabold hover:bg-kb-line"
+          >
+            <Pencil className="size-3.5 text-kb-yellow" /> Modifier
+          </button>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto -mt-10 max-w-3xl space-y-3 px-4">
-        {/* Coordonnées */}
-        <section className="overflow-hidden rounded-[18px] border border-border bg-card">
-          <div className="flex items-center gap-3 border-b border-border p-3.5">
-            <UniversityMark abbr={abbr} showAbbr={false} />
-            <div className="min-w-0 flex-1">
-              <p className="text-[10.5px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
-                Carte étudiant numérique
-              </p>
-              <p className="truncate text-sm font-extrabold">{profile?.student_id || "—"}</p>
-            </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-extrabold text-emerald-800">
-              <Check className="size-3" /> Vérifié
+      <main className="relative z-10 mx-auto -mt-8 max-w-xl space-y-3 px-4">
+        {!profile?.phone && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="flex w-full items-center gap-3 rounded-[18px] border border-amber-300 bg-amber-50 p-3.5 text-left"
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-kb-yellow text-kb-ink">
+              <Phone className="size-4" />
             </span>
-          </div>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-extrabold text-[#121317]">
+                Ajoutez votre numéro de téléphone
+              </span>
+              <span className="block text-[12px] font-medium text-[#5B6070]">
+                Pour vos billets et pour recevoir vos gains sur Wave.
+              </span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-[#5B6070]" />
+          </button>
+        )}
+
+        {gains ? (
+          <GainsCard gains={gains} defaultPhone={profile?.phone ?? ""} />
+        ) : (
+          <section className="grid h-40 place-items-center rounded-[20px] bg-kb-ink text-[13px] font-semibold text-kb-mute">
+            {gainsError ? (
+              "Vos gains sont momentanément indisponibles."
+            ) : (
+              <Loader2 className="size-5 animate-spin text-kb-yellow" />
+            )}
+          </section>
+        )}
+
+        <section className="overflow-hidden rounded-[18px] border border-border bg-card">
+          <ul className="divide-y divide-border">
+            <li>
+              <Link to="/billets" className={rowClass}>
+                <span className={iconTile}>
+                  <TicketCheck className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold">Mes billets</span>
+                  <span className="block text-[11px] font-medium text-muted-foreground">
+                    {upcoming > 0
+                      ? `${upcoming} voyage${upcoming > 1 ? "s" : ""} à venir`
+                      : "Vos QR codes et votre historique"}
+                  </span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              </Link>
+            </li>
+            <li>
+              <Link to="/favoris" className={rowClass}>
+                <span className={iconTile}>
+                  <Heart className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold">Mes favoris</span>
+                  <span className="block text-[11px] font-medium text-muted-foreground">
+                    {favorites.length} départ{favorites.length > 1 ? "s" : ""} enregistré
+                    {favorites.length > 1 ? "s" : ""}
+                  </span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              </Link>
+            </li>
+          </ul>
+        </section>
+
+        {gains && (
+          <section className="overflow-hidden rounded-[18px] border border-border bg-card">
+            <h2 className="border-b border-border px-3.5 py-3 text-sm font-extrabold">
+              Historique des gains
+            </h2>
+            <GainsHistory gains={gains} />
+          </section>
+        )}
+
+        <section className="overflow-hidden rounded-[18px] border border-border bg-card">
+          <h2 className="border-b border-border px-3.5 py-3 text-sm font-extrabold">
+            Mes informations
+          </h2>
           <dl className="divide-y divide-border">
             {[
               { icon: Phone, label: "Téléphone", value: profile?.phone || "—" },
-              { icon: Mail, label: "Email", value: profile?.email || "—" },
+              { icon: Mail, label: "E-mail", value: profile?.email || "—" },
+              { icon: GraduationCap, label: "Université", value: university?.abbr || "—" },
             ].map(({ icon: Icon, label, value }) => (
               <div key={label} className="flex items-center gap-3 px-3.5 py-3">
                 <Icon className="size-4 shrink-0 text-muted-foreground" />
@@ -389,85 +354,24 @@ function Profil() {
           </dl>
         </section>
 
-        {/* Chiffres */}
-        <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {[
-            { icon: TicketCheck, label: "Billets", value: bookings.length },
-            { icon: Wallet, label: "Places réservées", value: seats },
-            { icon: RouteIcon, label: "Destinations", value: destinations },
-            { icon: Heart, label: "Favoris", value: favorites.length },
-          ].map(({ icon: Icon, label, value }) => (
-            <article key={label} className="flex items-center gap-3 rounded-[18px] border border-border bg-card p-3.5">
-              <span className={iconTile}>
-                <Icon className="size-[18px]" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[22px] font-extrabold leading-none">{value}</span>
-                <span className="mt-1 block truncate text-[11px] font-semibold text-muted-foreground">{label}</span>
-              </span>
-            </article>
-          ))}
-        </section>
-
-        {/* Total dépensé */}
-        <section className="rounded-[18px] bg-kb-ink p-4 text-white">
-          <p className="text-xs font-bold text-kb-mute">Total dépensé en voyages</p>
-          <p className="mt-1 text-[28px] font-extrabold leading-none text-kb-yellow">
-            {formatPrice(spent)} <span className="text-sm font-bold text-white">FCFA</span>
-          </p>
-          <p className="mt-1.5 text-[11px] font-semibold text-kb-mute">
-            Cumul de vos réservations payées avec Wave.
-          </p>
-        </section>
-
-        {/* Liens */}
         <section className="overflow-hidden rounded-[18px] border border-border bg-card">
           <ul className="divide-y divide-border">
-            {links.map(({ icon: Icon, label, to }) => (
-              <li key={label}>
-                <Link to={to} className="flex w-full items-center gap-3 px-3.5 py-3 transition-colors hover:bg-[#F3F4F6]">
-                  <span className={iconTile}>
-                    <Icon className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-sm font-bold">{label}</span>
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                </Link>
-              </li>
-            ))}
-            {dynamicActions.map(({ icon: Icon, label, hint, to }) => {
-              const inner = (
-                <>
+            {staffLinks.map(({ label, hint, to, icon: Icon }) => (
+              <li key={to}>
+                <Link to={to} className={rowClass}>
                   <span className={iconTile}>
                     <Icon className="size-4" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-bold">{label}</span>
-                    <span className="block truncate text-[11px] font-medium text-muted-foreground">{hint}</span>
+                    <span className="block truncate text-[11px] font-medium text-muted-foreground">
+                      {hint}
+                    </span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                </>
-              );
-              const rowClass = "flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[#F3F4F6]";
-              return (
-                <li key={label}>
-                  {to ? (
-                    <Link to={to} className={rowClass}>
-                      {inner}
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (label === "Devenir organisateur") setOrgModalOpen(true);
-                      }}
-                      className={rowClass}
-                    >
-                      {inner}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
+                </Link>
+              </li>
+            ))}
             <li>
               <button
                 type="button"
@@ -486,247 +390,170 @@ function Profil() {
             </li>
           </ul>
         </section>
-
-        <p className="pb-2 text-center text-[11px] font-semibold text-muted-foreground">
-          <span className="font-black text-foreground">KING-<span className="text-primary-accent">BUS</span></span> — version 2.0.0
-        </p>
       </main>
 
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl border border-border/70 bg-card p-5 shadow-lifted sm:rounded-3xl no-scrollbar">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold tracking-tight">Modifier mon profil</h2>
-              <button
-                type="button"
-                onClick={() => setEditing(false)}
-                aria-label="Fermer"
-                className="grid size-9 place-items-center rounded-xl border border-border/70 transition-colors hover:bg-accent"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
+        <EditProfileSheet
+          draft={draft}
+          setDraft={setDraft}
+          universities={universities}
+          uploading={isUploadingAvatar}
+          onAvatar={(e) => handleAvatarUpload(e, true)}
+          saving={save.isPending}
+          onSave={() =>
+            save.mutate({
+              full_name: draft.full_name,
+              student_id: draft.student_id || null,
+              phone: draft.phone || null,
+              email: draft.email || null,
+              university_id: draft.university_id,
+              avatar_url: draft.avatar_url,
+            })
+          }
+          onClose={() => setEditing(false)}
+        />
+      )}
+    </div>
+  );
+}
 
-            <div className="mt-4 space-y-3">
-              <div className="flex flex-col items-center justify-center gap-2 pb-2">
-                <div className="relative shrink-0">
-                  {draft.avatar_url ? (
-                    <img
-                      src={draft.avatar_url}
-                      alt="Aperçu avatar"
-                      className="size-20 rounded-3xl object-cover border border-border/70 shadow-ambient"
-                    />
-                  ) : (
-                    <span className="grid size-20 place-items-center rounded-3xl bg-kb-ink text-2xl font-extrabold text-kb-yellow">
-                      {initials(draft.full_name || "")}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => modalAvatarInputRef.current?.click()}
-                    className="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-full bg-kb-yellow text-kb-ink hover:scale-110"
-                    title="Changer la photo"
-                  >
-                    <Camera className="size-3.5" />
-                  </button>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => modalAvatarInputRef.current?.click()}
-                    className="text-xs font-bold text-[#8A6400] hover:underline"
-                  >
-                    Changer la photo
-                  </button>
-                  {draft.avatar_url && (
-                    <>
-                      <span className="text-xs text-muted-foreground">•</span>
-                      <button
-                        type="button"
-                        onClick={() => setDraft((d) => ({ ...d, avatar_url: null }))}
-                        className="flex items-center gap-1 text-xs font-semibold text-danger hover:underline"
-                      >
-                        <Trash2 className="size-3" /> Supprimer
-                      </button>
-                    </>
-                  )}
-                </div>
-                <input
-                  ref={modalAvatarInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => handleAvatarUpload(e, true)}
-                />
-              </div>
+function EditProfileSheet({
+  draft,
+  setDraft,
+  universities,
+  uploading,
+  onAvatar,
+  saving,
+  onSave,
+  onClose,
+}: {
+  draft: Draft;
+  setDraft: (d: Draft) => void;
+  universities: Array<{ id: string; abbr: string; name: string }>;
+  uploading: boolean;
+  onAvatar: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  saving: boolean;
+  onSave: () => void;
+  onClose: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 backdrop-blur-sm sm:items-center sm:p-4">
+      <div className="no-scrollbar max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border/70 bg-card p-5 shadow-lifted sm:rounded-3xl">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-extrabold tracking-tight">Modifier mon profil</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="grid size-9 place-items-center rounded-xl border border-border/70 transition-colors hover:bg-accent"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
 
-              {(
-                [
-                  { key: "full_name", label: "Nom complet", type: "text" },
-                  { key: "student_id", label: "Numéro étudiant", type: "text" },
-                  { key: "phone", label: "Téléphone", type: "tel" },
-                  { key: "email", label: "Email", type: "email" },
-                ] as const
-              ).map(({ key, label, type }) => (
-                <label key={key} className="block">
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                    {label}
-                  </span>
-                  <input
-                    type={type}
-                    value={draft[key]}
-                    onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-                    className="mt-1 w-full rounded-2xl border border-border/70 bg-background px-3 py-2.5 text-sm font-medium focus:border-kb-ink focus:outline-none"
-                  />
-                </label>
-              ))}
-
-              <div>
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  Université
-                </span>
-                <ul className="no-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1">
-                  {universities.map((u) => {
-                    const active = draft.university_id === u.id;
-                    return (
-                      <li key={u.id}>
-                        <button
-                          type="button"
-                          title={u.name}
-                          onClick={() => setDraft({ ...draft, university_id: u.id })}
-                          className={cn(
-                            "flex w-[70px] flex-col items-center gap-1 rounded-2xl border p-2 transition-all",
-                            active
-                              ? "border-kb-ink bg-[#F3F4F6] ring-1 ring-kb-ink"
-                              : "border-border/70 hover:border-kb-ink/50",
-                          )}
-                        >
-                          <UniversityMark abbr={u.abbr} active={active} showAbbr={false} />
-                          <span className="w-full truncate text-center text-[10px] font-semibold">
-                            {u.abbr}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            </div>
-
+        <div className="mt-4 flex items-center gap-4">
+          {uploading ? (
+            <span className="grid size-16 place-items-center rounded-2xl bg-kb-ink">
+              <Loader2 className="size-5 animate-spin text-kb-yellow" />
+            </span>
+          ) : draft.avatar_url ? (
+            <img src={draft.avatar_url} alt="" className="size-16 rounded-2xl object-cover" />
+          ) : (
+            <span className="grid size-16 place-items-center rounded-2xl bg-kb-ink text-xl font-extrabold text-kb-yellow">
+              {initials(draft.full_name)}
+            </span>
+          )}
+          <div className="flex flex-col items-start gap-1.5">
             <button
               type="button"
-              disabled={save.isPending}
-              onClick={() =>
-                save.mutate({
-                  full_name: draft.full_name,
-                  student_id: draft.student_id || null,
-                  phone: draft.phone || null,
-                  email: draft.email || null,
-                  university_id: draft.university_id,
-                  avatar_url: draft.avatar_url,
-                })
-              }
-              className="mt-5 w-full rounded-[14px] bg-kb-yellow py-3.5 text-sm font-extrabold text-kb-ink transition-[filter] hover:brightness-105 disabled:opacity-70"
+              onClick={() => inputRef.current?.click()}
+              className="text-xs font-bold text-[#8A6400] hover:underline"
             >
-              {save.isPending ? "Enregistrement…" : "Enregistrer"}
+              Changer la photo
             </button>
-          </div>
-        </div>
-      )}
-
-      {orgModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl border border-border/70 bg-card p-5 shadow-lifted sm:rounded-3xl no-scrollbar">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold tracking-tight">Devenir Organisateur</h2>
+            {draft.avatar_url && (
               <button
                 type="button"
-                onClick={() => setOrgModalOpen(false)}
-                aria-label="Fermer"
-                className="grid size-9 place-items-center rounded-xl border border-border/70 transition-colors hover:bg-accent"
+                onClick={() => setDraft({ ...draft, avatar_url: null })}
+                className="flex items-center gap-1 text-xs font-semibold text-danger hover:underline"
               >
-                <X className="size-4" />
+                <Trash2 className="size-3" /> Supprimer
               </button>
-            </div>
-            
-            <p className="mt-2 text-sm text-muted-foreground">
-              Renseignez vos informations pour que l'administration valide votre profil d'organisateur.
-            </p>
+            )}
+          </div>
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={onAvatar}
+          />
+        </div>
 
-            <div className="mt-4 space-y-3">
-              <label className="block">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Nom et Prénom</span>
-                <input
-                  type="text"
-                  value={orgForm.name}
-                  onChange={(e) => setOrgForm({ ...orgForm, name: e.target.value })}
-                  placeholder="Ex: Amicale des Étudiants"
-                  className="mt-1 w-full rounded-2xl border border-border/70 bg-background px-3 py-2.5 text-sm font-medium focus:border-kb-ink focus:outline-none"
-                />
-              </label>
+        <div className="mt-4 space-y-3">
+          {(
+            [
+              { key: "full_name", label: "Nom complet", type: "text" },
+              { key: "phone", label: "Téléphone (Wave)", type: "tel" },
+              { key: "email", label: "E-mail", type: "email" },
+              { key: "student_id", label: "Numéro étudiant (facultatif)", type: "text" },
+            ] as const
+          ).map(({ key, label, type }) => (
+            <label key={key} className="block">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                {label}
+              </span>
+              <input
+                type={type}
+                value={draft[key]}
+                onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+                className="mt-1 w-full rounded-2xl border border-border/70 bg-background px-3 py-2.5 text-sm font-medium focus:border-kb-ink focus:outline-none"
+              />
+            </label>
+          ))}
 
-              <label className="block">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Numéro de téléphone</span>
-                <input
-                  type="tel"
-                  value={orgForm.phone}
-                  onChange={(e) => setOrgForm({ ...orgForm, phone: e.target.value })}
-                  placeholder="Ex: 77 123 45 67"
-                  className="mt-1 w-full rounded-2xl border border-border/70 bg-background px-3 py-2.5 text-sm font-medium focus:border-kb-ink focus:outline-none"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground flex items-center gap-1">
-                  Carte Étudiant <Upload className="size-3" />
-                </span>
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  onChange={(e) => handleFile(e, "studentCard")}
-                  className="mt-1 block w-full text-sm text-muted-foreground
-                    file:mr-4 file:rounded-xl file:border-0
-                    file:bg-accent file:px-4 file:py-2
-                    file:text-sm file:font-semibold file:text-kb-ink
-                    hover:file:bg-accent/80"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground flex items-center gap-1">
-                  Carte d'Identité Nationale (CIN) <Upload className="size-3" />
-                </span>
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  onChange={(e) => handleFile(e, "idCard")}
-                  className="mt-1 block w-full text-sm text-muted-foreground
-                    file:mr-4 file:rounded-xl file:border-0
-                    file:bg-accent file:px-4 file:py-2
-                    file:text-sm file:font-semibold file:text-kb-ink
-                    hover:file:bg-accent/80"
-                />
-              </label>
-            </div>
-
-            <button
-              type="button"
-              disabled={
-                orgMutation.isPending ||
-                !orgForm.name ||
-                !orgForm.phone ||
-                !orgForm.studentCard ||
-                !orgForm.idCard
-              }
-              onClick={() => orgMutation.mutate()}
-              className="mt-5 w-full rounded-[14px] bg-kb-yellow py-3.5 text-sm font-extrabold text-kb-ink transition-[filter] hover:brightness-105 disabled:opacity-50"
-            >
-              {orgMutation.isPending ? "Envoi en cours..." : "Soumettre la demande"}
-            </button>
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+              Université
+            </span>
+            <ul className="no-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1">
+              {universities.map((u) => {
+                const active = draft.university_id === u.id;
+                return (
+                  <li key={u.id}>
+                    <button
+                      type="button"
+                      title={u.name}
+                      onClick={() => setDraft({ ...draft, university_id: u.id })}
+                      className={cn(
+                        "flex w-[70px] flex-col items-center gap-1 rounded-2xl border p-2 transition-all",
+                        active
+                          ? "border-kb-ink bg-[#F3F4F6] ring-1 ring-kb-ink"
+                          : "border-border/70 hover:border-kb-ink/50",
+                      )}
+                    >
+                      <UniversityMark abbr={u.abbr} active={active} showAbbr={false} />
+                      <span className="w-full truncate text-center text-[10px] font-semibold">
+                        {u.abbr}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         </div>
-      )}
 
+        <button
+          type="button"
+          disabled={saving}
+          onClick={onSave}
+          className="mt-5 w-full rounded-[14px] bg-kb-yellow py-3.5 text-sm font-extrabold text-kb-ink transition-[filter] hover:brightness-105 disabled:opacity-70"
+        >
+          {saving ? "Enregistrement…" : "Enregistrer"}
+        </button>
+      </div>
     </div>
   );
 }

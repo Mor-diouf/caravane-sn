@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as ConditionsRouteImport } from './routes/conditions'
+import { Route as ConfidentialiteRouteImport } from './routes/confidentialite'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedBilletsRouteImport } from './routes/_authenticated/billets'
 import { Route as AuthenticatedFavorisRouteImport } from './routes/_authenticated/favoris'
@@ -34,6 +36,7 @@ import { Route as AuthenticatedOrganizerIndexRouteImport } from './routes/_authe
 import { Route as AuthenticatedOrganizerBookingsRouteImport } from './routes/_authenticated/organizer.bookings'
 import { Route as AuthenticatedOrganizerCaravansRouteImport } from './routes/_authenticated/organizer.caravans'
 import { Route as AuthenticatedOrganizerDashboardRouteImport } from './routes/_authenticated/organizer.dashboard'
+import { Route as AuthenticatedOrganizerGainsRouteImport } from './routes/_authenticated/organizer.gains'
 import { Route as AuthenticatedOrganizerPassengersRouteImport } from './routes/_authenticated/organizer.passengers'
 import { Route as AuthenticatedOrganizerPaymentsRouteImport } from './routes/_authenticated/organizer.payments'
 import { Route as AuthenticatedOrganizerReputationRouteImport } from './routes/_authenticated/organizer.reputation'
@@ -54,6 +57,16 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConditionsRoute = ConditionsRouteImport.update({
+  id: '/conditions',
+  path: '/conditions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfidentialiteRoute = ConfidentialiteRouteImport.update({
+  id: '/confidentialite',
+  path: '/confidentialite',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
@@ -178,6 +191,12 @@ const AuthenticatedOrganizerDashboardRoute =
     path: '/dashboard',
     getParentRoute: () => AuthenticatedOrganizerRoute,
   } as any)
+const AuthenticatedOrganizerGainsRoute =
+  AuthenticatedOrganizerGainsRouteImport.update({
+    id: '/gains',
+    path: '/gains',
+    getParentRoute: () => AuthenticatedOrganizerRoute,
+  } as any)
 const AuthenticatedOrganizerPassengersRoute =
   AuthenticatedOrganizerPassengersRouteImport.update({
     id: '/passengers',
@@ -224,6 +243,8 @@ const AuthenticatedOrganizerTeamRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/conditions': typeof ConditionsRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/admin': typeof AuthenticatedAdminRouteWithChildren
   '/billets': typeof AuthenticatedBilletsRoute
   '/favoris': typeof AuthenticatedFavorisRoute
@@ -244,6 +265,7 @@ export interface FileRoutesByFullPath {
   '/organizer/bookings': typeof AuthenticatedOrganizerBookingsRoute
   '/organizer/caravans': typeof AuthenticatedOrganizerCaravansRoute
   '/organizer/dashboard': typeof AuthenticatedOrganizerDashboardRoute
+  '/organizer/gains': typeof AuthenticatedOrganizerGainsRoute
   '/organizer/passengers': typeof AuthenticatedOrganizerPassengersRoute
   '/organizer/payments': typeof AuthenticatedOrganizerPaymentsRoute
   '/organizer/reputation': typeof AuthenticatedOrganizerReputationRoute
@@ -257,6 +279,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/conditions': typeof ConditionsRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/billets': typeof AuthenticatedBilletsRoute
   '/favoris': typeof AuthenticatedFavorisRoute
   '/profil': typeof AuthenticatedProfilRoute
@@ -275,6 +299,7 @@ export interface FileRoutesByTo {
   '/organizer/bookings': typeof AuthenticatedOrganizerBookingsRoute
   '/organizer/caravans': typeof AuthenticatedOrganizerCaravansRoute
   '/organizer/dashboard': typeof AuthenticatedOrganizerDashboardRoute
+  '/organizer/gains': typeof AuthenticatedOrganizerGainsRoute
   '/organizer/passengers': typeof AuthenticatedOrganizerPassengersRoute
   '/organizer/payments': typeof AuthenticatedOrganizerPaymentsRoute
   '/organizer/reputation': typeof AuthenticatedOrganizerReputationRoute
@@ -290,6 +315,8 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/conditions': typeof ConditionsRoute
+  '/confidentialite': typeof ConfidentialiteRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRouteWithChildren
   '/_authenticated/billets': typeof AuthenticatedBilletsRoute
   '/_authenticated/favoris': typeof AuthenticatedFavorisRoute
@@ -310,6 +337,7 @@ export interface FileRoutesById {
   '/_authenticated/organizer/bookings': typeof AuthenticatedOrganizerBookingsRoute
   '/_authenticated/organizer/caravans': typeof AuthenticatedOrganizerCaravansRoute
   '/_authenticated/organizer/dashboard': typeof AuthenticatedOrganizerDashboardRoute
+  '/_authenticated/organizer/gains': typeof AuthenticatedOrganizerGainsRoute
   '/_authenticated/organizer/passengers': typeof AuthenticatedOrganizerPassengersRoute
   '/_authenticated/organizer/payments': typeof AuthenticatedOrganizerPaymentsRoute
   '/_authenticated/organizer/reputation': typeof AuthenticatedOrganizerReputationRoute
@@ -325,6 +353,8 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/conditions'
+    | '/confidentialite'
     | '/admin'
     | '/billets'
     | '/favoris'
@@ -345,6 +375,7 @@ export interface FileRouteTypes {
     | '/organizer/bookings'
     | '/organizer/caravans'
     | '/organizer/dashboard'
+    | '/organizer/gains'
     | '/organizer/passengers'
     | '/organizer/payments'
     | '/organizer/reputation'
@@ -358,6 +389,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/conditions'
+    | '/confidentialite'
     | '/billets'
     | '/favoris'
     | '/profil'
@@ -376,6 +409,7 @@ export interface FileRouteTypes {
     | '/organizer/bookings'
     | '/organizer/caravans'
     | '/organizer/dashboard'
+    | '/organizer/gains'
     | '/organizer/passengers'
     | '/organizer/payments'
     | '/organizer/reputation'
@@ -390,6 +424,8 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/conditions'
+    | '/confidentialite'
     | '/_authenticated/admin'
     | '/_authenticated/billets'
     | '/_authenticated/favoris'
@@ -410,6 +446,7 @@ export interface FileRouteTypes {
     | '/_authenticated/organizer/bookings'
     | '/_authenticated/organizer/caravans'
     | '/_authenticated/organizer/dashboard'
+    | '/_authenticated/organizer/gains'
     | '/_authenticated/organizer/passengers'
     | '/_authenticated/organizer/payments'
     | '/_authenticated/organizer/reputation'
@@ -425,6 +462,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ConditionsRoute: typeof ConditionsRoute
+  ConfidentialiteRoute: typeof ConfidentialiteRoute
   CaravaneIdRoute: typeof CaravaneIdRoute
   OrganisateursIdRoute: typeof OrganisateursIdRoute
   OrganisateursIndexRoute: typeof OrganisateursIndexRoute
@@ -451,6 +490,20 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/conditions': {
+      id: '/conditions'
+      path: '/conditions'
+      fullPath: '/conditions'
+      preLoaderRoute: typeof ConditionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confidentialite': {
+      id: '/confidentialite'
+      path: '/confidentialite'
+      fullPath: '/confidentialite'
+      preLoaderRoute: typeof ConfidentialiteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/admin': {
@@ -607,6 +660,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedOrganizerDashboardRouteImport
       parentRoute: typeof AuthenticatedOrganizerRoute
     }
+    '/_authenticated/organizer/gains': {
+      id: '/_authenticated/organizer/gains'
+      path: '/gains'
+      fullPath: '/organizer/gains'
+      preLoaderRoute: typeof AuthenticatedOrganizerGainsRouteImport
+      parentRoute: typeof AuthenticatedOrganizerRoute
+    }
     '/_authenticated/organizer/passengers': {
       id: '/_authenticated/organizer/passengers'
       path: '/passengers'
@@ -692,6 +752,7 @@ interface AuthenticatedOrganizerRouteChildren {
   AuthenticatedOrganizerBookingsRoute: typeof AuthenticatedOrganizerBookingsRoute
   AuthenticatedOrganizerCaravansRoute: typeof AuthenticatedOrganizerCaravansRoute
   AuthenticatedOrganizerDashboardRoute: typeof AuthenticatedOrganizerDashboardRoute
+  AuthenticatedOrganizerGainsRoute: typeof AuthenticatedOrganizerGainsRoute
   AuthenticatedOrganizerPassengersRoute: typeof AuthenticatedOrganizerPassengersRoute
   AuthenticatedOrganizerPaymentsRoute: typeof AuthenticatedOrganizerPaymentsRoute
   AuthenticatedOrganizerReputationRoute: typeof AuthenticatedOrganizerReputationRoute
@@ -707,6 +768,7 @@ const AuthenticatedOrganizerRouteChildren: AuthenticatedOrganizerRouteChildren =
     AuthenticatedOrganizerBookingsRoute: AuthenticatedOrganizerBookingsRoute,
     AuthenticatedOrganizerCaravansRoute: AuthenticatedOrganizerCaravansRoute,
     AuthenticatedOrganizerDashboardRoute: AuthenticatedOrganizerDashboardRoute,
+    AuthenticatedOrganizerGainsRoute: AuthenticatedOrganizerGainsRoute,
     AuthenticatedOrganizerPassengersRoute:
       AuthenticatedOrganizerPassengersRoute,
     AuthenticatedOrganizerPaymentsRoute: AuthenticatedOrganizerPaymentsRoute,
@@ -747,6 +809,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ConditionsRoute: ConditionsRoute,
+  ConfidentialiteRoute: ConfidentialiteRoute,
   CaravaneIdRoute: CaravaneIdRoute,
   OrganisateursIdRoute: OrganisateursIdRoute,
   OrganisateursIndexRoute: OrganisateursIndexRoute,

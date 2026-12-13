@@ -20,6 +20,7 @@ import {
   organizerTeam,
 } from "@/lib/organizer.functions";
 import { organizerToday } from "@/lib/organizer-today.functions";
+import { organizerListGainWithdrawals } from "@/lib/gains.functions";
 
 export const accessQuery = () =>
   queryOptions({ queryKey: ["access"], queryFn: () => getMyAccess() });
@@ -55,6 +56,8 @@ export const orgBookingsQuery = () =>
   queryOptions({ queryKey: ["organizer", "bookings"], queryFn: () => organizerListBookings() });
 export const orgPaymentsQuery = () =>
   queryOptions({ queryKey: ["organizer", "payments"], queryFn: () => organizerPayments() });
+export const orgGainWithdrawalsQuery = () =>
+  queryOptions({ queryKey: ["organizer", "gains"], queryFn: () => organizerListGainWithdrawals() });
 export const orgReputationQuery = () =>
   queryOptions({ queryKey: ["organizer", "reputation"], queryFn: () => organizerReputation() });
 export const orgTeamQuery = () =>

@@ -48,6 +48,7 @@ export type Database = {
         Row: {
           amount_fcfa: number
           caravan_id: string
+          channel: string
           created_at: string
           id: string
           payer_phone: string | null
@@ -62,6 +63,7 @@ export type Database = {
         Insert: {
           amount_fcfa?: number
           caravan_id: string
+          channel?: string
           created_at?: string
           id?: string
           payer_phone?: string | null
@@ -76,6 +78,7 @@ export type Database = {
         Update: {
           amount_fcfa?: number
           caravan_id?: string
+          channel?: string
           created_at?: string
           id?: string
           payer_phone?: string | null
@@ -266,6 +269,111 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      loyalty_gains: {
+        Row: {
+          amount_fcfa: number
+          booking_id: string | null
+          earned_at: string
+          expires_at: string
+          id: string
+          ticket_id: string | null
+          user_id: string
+        }
+        Insert: {
+          amount_fcfa: number
+          booking_id?: string | null
+          earned_at?: string
+          expires_at: string
+          id?: string
+          ticket_id?: string | null
+          user_id: string
+        }
+        Update: {
+          amount_fcfa?: number
+          booking_id?: string | null
+          earned_at?: string
+          expires_at?: string
+          id?: string
+          ticket_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loyalty_gains_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loyalty_gains_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: true
+            referencedRelation: "tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      loyalty_settings: {
+        Row: {
+          gain_per_ticket_fcfa: number
+          id: boolean
+          updated_at: string
+          validity_months: number
+          withdrawal_step_fcfa: number
+        }
+        Insert: {
+          gain_per_ticket_fcfa?: number
+          id?: boolean
+          updated_at?: string
+          validity_months?: number
+          withdrawal_step_fcfa?: number
+        }
+        Update: {
+          gain_per_ticket_fcfa?: number
+          id?: boolean
+          updated_at?: string
+          validity_months?: number
+          withdrawal_step_fcfa?: number
+        }
+        Relationships: []
+      }
+      loyalty_withdrawals: {
+        Row: {
+          amount_fcfa: number
+          id: string
+          note: string | null
+          processed_at: string | null
+          processed_by: string | null
+          requested_at: string
+          status: string
+          user_id: string
+          wave_phone: string
+        }
+        Insert: {
+          amount_fcfa: number
+          id?: string
+          note?: string | null
+          processed_at?: string | null
+          processed_by?: string | null
+          requested_at?: string
+          status?: string
+          user_id: string
+          wave_phone: string
+        }
+        Update: {
+          amount_fcfa?: number
+          id?: string
+          note?: string | null
+          processed_at?: string | null
+          processed_by?: string | null
+          requested_at?: string
+          status?: string
+          user_id?: string
+          wave_phone?: string
+        }
+        Relationships: []
       }
       notifications: {
         Row: {
@@ -748,6 +856,14 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      loyalty_balance: {
+        Args: { _user_id: string }
+        Returns: Json
+      }
+      loyalty_request_withdrawal: {
+        Args: { _amount: number; _user_id: string; _wave_phone: string }
+        Returns: Database["public"]["Tables"]["loyalty_withdrawals"]["Row"]
       }
       is_organizer_member: {
         Args: { _organizer_id: string; _user_id: string }

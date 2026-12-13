@@ -10,6 +10,7 @@ import {
   listOrganizers,
   getOrganizer,
 } from "@/lib/student.functions";
+import { getMyGains } from "@/lib/gains.functions";
 
 export const universitiesQuery = queryOptions({
   queryKey: ["universities"],
@@ -58,4 +59,9 @@ export const ticketsQuery = queryOptions({
 export const profileQuery = queryOptions({
   queryKey: ["profile"],
   queryFn: () => getMyProfile(),
+});
+
+export const gainsQuery = queryOptions({
+  queryKey: ["gains"],
+  queryFn: () => getMyGains(),
 });

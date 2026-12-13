@@ -1,6 +1,7 @@
 import {
   Armchair,
   Bus,
+  Gift,
   LayoutDashboard,
   QrCode,
   Settings,
@@ -38,6 +39,7 @@ export const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
     title: "Gestion",
     items: [
       { label: "Caisse & recettes", short: "Caisse", icon: Wallet, to: "/organizer/payments", permission: "finance" },
+      { label: "Gains voyageurs", short: "Gains", icon: Gift, to: "/organizer/gains", permission: "finance" },
       { label: "Avis des voyageurs", short: "Avis", icon: Star, to: "/organizer/reputation", permission: "reviews" },
       { label: "Studio Bus", short: "Studio", icon: Armchair, to: "/organizer/studio", permission: "departures" },
     ],
