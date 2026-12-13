@@ -1,0 +1,3 @@
+# Fichier régénéré par TanStack Router en LF : sans cette règle, git le voit
+# toujours modifié sous Windows et bloque les changements de branche.
+src/routeTree.gen.ts text eol=lf

@@ -183,6 +183,7 @@ export type WithdrawalRequestRow = {
   note: string | null;
   customer: string;
   customerPhone: string | null;
+  customerEmail: string | null;
   processedBy: string | null;
 };
 
@@ -210,8 +211,15 @@ export const organizerListGainWithdrawals = createServerFn({ method: "GET" })
       ...new Set(rows.flatMap((r) => [r.user_id, r.processed_by]).filter((v): v is string => !!v)),
     ];
     const { data: profiles } = ids.length
-      ? await supabaseAdmin.from("profiles").select("id, full_name, phone").in("id", ids)
-      : { data: [] as Array<{ id: string; full_name: string | null; phone: string | null }> };
+      ? await supabaseAdmin.from("profiles").select("id, full_name, phone, email").in("id", ids)
+      : {
+          data: [] as Array<{
+            id: string;
+            full_name: string | null;
+            phone: string | null;
+            email: string | null;
+          }>,
+        };
     const byId = new Map((profiles ?? []).map((p) => [p.id, p]));
 
     const list: WithdrawalRequestRow[] = rows.map((r) => ({
@@ -222,8 +230,9 @@ export const organizerListGainWithdrawals = createServerFn({ method: "GET" })
       requestedAt: r.requested_at,
       processedAt: r.processed_at,
       note: r.note,
-      customer: byId.get(r.user_id)?.full_name?.trim() || "Voyageur",
+      customer: byId.get(r.user_id)?.full_name?.trim() || byId.get(r.user_id)?.email || "Voyageur",
       customerPhone: byId.get(r.user_id)?.phone ?? null,
+      customerEmail: byId.get(r.user_id)?.email ?? null,
       processedBy: r.processed_by
         ? byId.get(r.processed_by)?.full_name?.trim() || "Équipe King-Bus"
         : null,

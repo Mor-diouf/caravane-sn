@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownToLine,
@@ -186,9 +187,17 @@ function WithdrawSheet({
       }),
   });
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="w-full max-w-md rounded-t-3xl bg-card p-5 text-foreground shadow-lifted sm:rounded-3xl">
+  // Rendue directement dans <body> : sinon la barre du bas du téléphone passe par-dessus
+  // et cache le bouton « Demander ».
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Retirer mes gains"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 backdrop-blur-sm sm:items-center sm:p-4"
+    >
+      <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-card p-5 pb-[max(env(safe-area-inset-bottom),20px)] text-foreground shadow-lifted sm:rounded-3xl sm:pb-5">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-extrabold tracking-tight">Retirer mes gains</h2>
           <button
@@ -254,7 +263,8 @@ function WithdrawSheet({
           Demander {F(amount)}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -147,78 +147,110 @@ function useProcess() {
 
 function WithdrawalRow({ row, onReject }: { row: WithdrawalRequestRow; onReject: () => void }) {
   const process = useProcess();
+  const [confirming, setConfirming] = useState(false);
   const st = statusStyle[row.status];
+  const contact = [row.customerPhone, row.customerEmail].filter(Boolean).join(" · ");
+
   return (
-    <li className="flex flex-wrap items-center gap-3 px-5 py-4">
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 text-sm font-extrabold text-[#121317]">
-          <span className="truncate">{row.customer}</span>
+    <li className="px-4 py-4 sm:px-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="break-words text-[15px] font-extrabold leading-snug text-[#121317]">
+            {row.customer}
+          </p>
+          {contact && <p className="mt-0.5 break-all text-xs text-[#5B6070]">{contact}</p>}
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-lg font-black leading-none text-[#121317]">{fcfa(row.amount)}</p>
           <span
-            className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold", st.cls)}
+            className={cn(
+              "mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-extrabold",
+              st.cls,
+            )}
           >
             {st.label}
           </span>
-        </p>
-        <p className="mt-0.5 text-xs text-[#5B6070]">
-          Demandé le {dateTimeFr(row.requestedAt)}
-          {row.processedAt &&
-            ` · traité le ${dateTimeFr(row.processedAt)}${row.processedBy ? ` par ${row.processedBy}` : ""}`}
-        </p>
-        {row.note && (
-          <p className="mt-0.5 text-xs font-semibold text-[#5B6070]">Note : {row.note}</p>
-        )}
-      </div>
-
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            void navigator.clipboard?.writeText(row.wavePhone.replace(/\s/g, ""));
-            toast.success("Numéro Wave copié");
-          }}
-          className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-[#F3F4F6] px-3 font-mono text-xs font-bold text-[#121317]"
-          title="Copier le numéro Wave"
-        >
-          Wave {row.wavePhone} <Copy className="size-3 text-[#5B6070]" />
-        </button>
-        <span className="min-w-[84px] text-right text-base font-black text-[#121317]">
-          {fcfa(row.amount)}
-        </span>
-      </div>
-
-      {row.status === "requested" && (
-        <div className="flex w-full gap-2 sm:w-auto">
-          <button
-            type="button"
-            disabled={process.isPending}
-            onClick={onReject}
-            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[12px] border border-[#E5E7EB] px-3 text-xs font-extrabold text-[#5B6070] hover:bg-[#F3F4F6] sm:flex-none"
-          >
-            <X className="size-3.5" /> Refuser
-          </button>
-          <button
-            type="button"
-            disabled={process.isPending}
-            onClick={() => {
-              if (
-                window.confirm(
-                  `Avez-vous bien envoyé ${fcfa(row.amount)} sur le Wave ${row.wavePhone} ?`,
-                )
-              ) {
-                process.mutate({ id: row.id, action: "paid" });
-              }
-            }}
-            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[12px] bg-kb-yellow px-4 text-xs font-extrabold text-kb-ink sm:flex-none"
-          >
-            {process.isPending ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Check className="size-3.5" />
-            )}
-            Envoyé sur Wave
-          </button>
         </div>
-      )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          void navigator.clipboard?.writeText(row.wavePhone.replace(/\s/g, ""));
+          toast.success("Numéro Wave copié");
+        }}
+        className="mt-3 flex w-full items-center justify-between gap-3 rounded-[12px] bg-[#F3F4F6] px-3 py-2.5 text-left sm:w-auto sm:min-w-[260px]"
+        title="Copier le numéro Wave"
+      >
+        <span className="min-w-0">
+          <span className="block text-[10px] font-bold uppercase tracking-wide text-[#5B6070]">
+            Envoyer sur Wave
+          </span>
+          <span className="block font-mono text-sm font-extrabold text-[#121317]">
+            {row.wavePhone}
+          </span>
+        </span>
+        <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-[#5B6070]">
+          <Copy className="size-3.5" /> Copier
+        </span>
+      </button>
+
+      <p className="mt-2 text-xs text-[#5B6070]">
+        Demandé le {dateTimeFr(row.requestedAt)}
+        {row.processedAt &&
+          ` · traité le ${dateTimeFr(row.processedAt)}${row.processedBy ? ` par ${row.processedBy}` : ""}`}
+      </p>
+      {row.note && <p className="mt-1 text-xs font-semibold text-[#5B6070]">Note : {row.note}</p>}
+
+      {row.status === "requested" &&
+        (confirming ? (
+          <div className="mt-3 rounded-[12px] border border-kb-yellow bg-kb-yellow/10 p-3">
+            <p className="text-xs font-bold text-[#121317]">
+              Avez-vous bien envoyé {fcfa(row.amount)} sur le Wave {row.wavePhone} ?
+            </p>
+            <div className="mt-2.5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirming(false)}
+                className="h-10 flex-1 rounded-[12px] border border-[#E5E7EB] bg-white text-xs font-extrabold text-[#5B6070]"
+              >
+                Pas encore
+              </button>
+              <button
+                type="button"
+                disabled={process.isPending}
+                onClick={() => process.mutate({ id: row.id, action: "paid" })}
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[12px] bg-kb-yellow text-xs font-extrabold text-kb-ink"
+              >
+                {process.isPending ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Check className="size-3.5" />
+                )}
+                Oui, c'est envoyé
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              disabled={process.isPending}
+              onClick={onReject}
+              className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[12px] border border-[#E5E7EB] px-3 text-xs font-extrabold text-[#5B6070] hover:bg-[#F3F4F6] sm:flex-none"
+            >
+              <X className="size-3.5" /> Refuser
+            </button>
+            <button
+              type="button"
+              disabled={process.isPending}
+              onClick={() => setConfirming(true)}
+              className="inline-flex h-10 flex-[2] items-center justify-center gap-1.5 rounded-[12px] bg-kb-yellow px-4 text-xs font-extrabold text-kb-ink sm:flex-none"
+            >
+              <Check className="size-3.5" /> Envoyé sur Wave
+            </button>
+          </div>
+        ))}
     </li>
   );
 }
