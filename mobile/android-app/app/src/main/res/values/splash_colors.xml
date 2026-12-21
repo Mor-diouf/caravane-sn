@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Écran d'ouverture : bleu nuit et ambre de la marque (couleurs kb du site, src/styles.css). -->
+    <color name="splash_navy">#0F172A</color>
+    <color name="splash_navy_deep">#020617</color>
+    <color name="splash_amber">#F59E0B</color>
+    <color name="splash_amber_light">#FBBF24</color>
+    <color name="splash_orange">#EA580C</color>
+    <color name="splash_text_soft">#94A3B8</color>
+</resources>

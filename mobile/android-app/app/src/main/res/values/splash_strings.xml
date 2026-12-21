@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Textes de l'écran d'ouverture : à changer pour une autre compagnie. -->
+    <string name="splash_name">KING-BUS 2.0</string>
+    <string name="splash_slogan">Confort et sécurité</string>
+    <string name="splash_route">Dakar ⇄ Ziguinchor</string>
+</resources>

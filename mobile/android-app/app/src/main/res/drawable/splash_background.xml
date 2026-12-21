@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fond bleu nuit, un peu plus sombre en bas. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:angle="270"
+        android:startColor="@color/splash_navy"
+        android:centerColor="@color/splash_navy"
+        android:endColor="@color/splash_navy_deep"
+        android:type="linear" />
+</shape>
