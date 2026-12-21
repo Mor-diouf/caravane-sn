@@ -19,6 +19,7 @@ import {
   Snowflake,
   Star,
   User,
+  Users,
   Wifi,
   MapPin,
   X,
@@ -363,7 +364,7 @@ function CaravaneDetail() {
   const openPayment = () => {
     if (!user) {
       toast.info("Connectez-vous pour réserver votre place");
-      navigate({ to: "/auth" });
+      navigate({ to: "/auth", search: { redirect: `/caravane/${caravane.id}` } });
       return;
     }
     if (!payerPhone && user?.user_metadata?.['phone']) {
@@ -827,67 +828,106 @@ function CaravaneDetail() {
                   </div>
                 )}
 
-                {/* Titulaire du billet (Pour moi / Pour un proche) */}
-                <div className="rounded-2xl border border-border/70 p-4 bg-card space-y-3 shadow-sm">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="size-8 rounded-xl bg-kb-ink text-kb-yellow flex items-center justify-center">
-                        <User className="size-4" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-foreground">Titulaire du billet</p>
-                        <p className="text-[11px] text-muted-foreground truncate max-w-[210px]">
-                          {forFriend
-                            ? "Billet réservé pour un proche"
-                            : myName
-                              ? `Billet à mon nom (${myName})`
-                              : "Veuillez saisir votre nom"}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setForFriend(!forFriend)}
-                      className={cn(
-                        "text-xs font-extrabold px-3 py-1.5 rounded-xl border transition-all",
-                        forFriend
-                          ? "border-kb-ink bg-kb-ink text-kb-yellow"
-                          : "border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                      )}
-                    >
-                      {forFriend ? "Pour un proche" : "Pour moi"}
-                    </button>
+                {/* Pour qui est ce billet ? */}
+                <fieldset className="space-y-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
+                  <legend className="sr-only">Pour qui est ce billet ?</legend>
+                  <p aria-hidden className="text-sm font-extrabold text-foreground">
+                    Pour qui est ce billet ?
+                  </p>
+                  <div role="radiogroup" aria-label="Pour qui est ce billet ?" className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        { value: false, icon: User, label: "Pour moi", hint: myName || "Mon compte" },
+                        { value: true, icon: Users, label: "Pour une autre personne", hint: "Ami, parent…" },
+                      ] as const
+                    ).map(({ value, icon: Icon, label, hint }) => {
+                      const active = forFriend === value;
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setForFriend(value)}
+                          className={cn(
+                            "flex min-w-0 flex-col items-start gap-1.5 rounded-xl border-2 p-3 text-left transition-colors",
+                            active
+                              ? "border-kb-yellow bg-amber-50"
+                              : "border-border bg-card hover:border-kb-yellow/50",
+                          )}
+                        >
+                          <span className="flex w-full items-center justify-between">
+                            <span
+                              className={cn(
+                                "grid size-8 place-items-center rounded-lg",
+                                active ? "bg-kb-ink text-kb-yellow" : "bg-muted text-muted-foreground",
+                              )}
+                            >
+                              <Icon className="size-4" />
+                            </span>
+                            <span
+                              aria-hidden
+                              className={cn(
+                                "grid size-5 place-items-center rounded-full border-2",
+                                active ? "border-kb-yellow bg-kb-yellow text-white" : "border-border",
+                              )}
+                            >
+                              {active && <Check className="size-3 stroke-[3.5]" />}
+                            </span>
+                          </span>
+                          <span className="text-[13px] font-extrabold leading-tight text-foreground">{label}</span>
+                          <span className="w-full truncate text-[11px] font-semibold text-muted-foreground">{hint}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  {(forFriend || (!forFriend && !myName)) && (
-                    <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-border/50">
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                          Prénom du voyageur
+                  {forFriend || !myName ? (
+                    <div className="space-y-2.5 border-t border-border/50 pt-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="space-y-1">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                            {forFriend ? "Prénom du voyageur" : "Votre prénom"}
+                          </span>
+                          <input
+                            type="text"
+                            autoComplete={forFriend ? "off" : "given-name"}
+                            placeholder="Ex : Moussa"
+                            value={friendFirstName}
+                            onChange={(e) => setFriendFirstName(e.target.value)}
+                            className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm font-bold outline-none focus:ring-2 focus:ring-kb-yellow"
+                          />
                         </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Moussa"
-                          value={friendFirstName}
-                          onChange={(e) => setFriendFirstName(e.target.value)}
-                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-kb-yellow"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                          Nom du voyageur
+                        <label className="space-y-1">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                            {forFriend ? "Nom du voyageur" : "Votre nom"}
+                          </span>
+                          <input
+                            type="text"
+                            autoComplete={forFriend ? "off" : "family-name"}
+                            placeholder="Ex : Sarr"
+                            value={friendLastName}
+                            onChange={(e) => setFriendLastName(e.target.value)}
+                            className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm font-bold outline-none focus:ring-2 focus:ring-kb-yellow"
+                          />
                         </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Sarr"
-                          value={friendLastName}
-                          onChange={(e) => setFriendLastName(e.target.value)}
-                          className="w-full rounded-xl border border-border bg-background px-3 py-2 text-xs font-bold outline-none focus:ring-2 focus:ring-kb-yellow"
-                        />
                       </div>
+                      {forFriend && (
+                        <p className="flex items-start gap-2 rounded-xl bg-[#F3F4F6] p-2.5 text-[11px] font-medium leading-relaxed text-muted-foreground">
+                          <Info className="mt-0.5 size-3.5 shrink-0 text-[#0284c7]" />
+                          <span>
+                            Le billet sera à son nom : le contrôleur le verra à l'embarquement. Il reste dans vos
+                            « Mes billets » : envoyez-lui le QR code. Ce billet compte aussi pour vos gains.
+                          </span>
+                        </p>
+                      )}
                     </div>
+                  ) : (
+                    <p className="text-[11px] font-medium text-muted-foreground">
+                      Le billet sera à votre nom : <span className="font-extrabold text-foreground">{myName}</span>.
+                    </p>
                   )}
-                </div>
+                </fieldset>
 
                 {/* Moyen de paiement Wave */}
                 <div className="rounded-2xl border border-[#1dc3ec]/50 bg-[#1dc3ec]/5 p-4 space-y-3">
@@ -979,7 +1019,7 @@ function CaravaneDetail() {
                     disabled={
                       booking.isPending ||
                       payerPhone.replace(/\D/g, "").length < 9 ||
-                      (forFriend && (!friendFirstName.trim() || !friendLastName.trim()))
+                      ((forFriend || !myName) && (!friendFirstName.trim() || !friendLastName.trim()))
                     }
                     onClick={() => booking.mutate()}
                     className="flex h-[52px] shrink-0 items-center gap-2 rounded-[14px] bg-kb-yellow px-5 text-[15px] font-extrabold text-kb-ink transition-[filter,transform] hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"

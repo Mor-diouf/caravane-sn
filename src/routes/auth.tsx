@@ -1,11 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Loader2, LogIn, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { accessQuery } from "@/lib/dash-queries";
 import {
   detectGoogleMode,
   isGoogleCancel,
@@ -14,7 +12,23 @@ import {
 } from "@/lib/google-login";
 import { cn } from "@/lib/utils";
 
+const AFTER_LOGIN_KEY = "apres-connexion";
+
+/** Seulement un chemin de ce site (« /caravane/… »), jamais une autre adresse. */
+function safePath(value: unknown) {
+  return typeof value === "string" &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.startsWith("/auth")
+    ? value
+    : undefined;
+}
+
 export const Route = createFileRoute("/auth")({
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
+    const redirect = safePath(search["redirect"]);
+    return redirect ? { redirect } : {};
+  },
   head: () => ({
     meta: [
       { title: "Connexion — KING-BUS" },
@@ -50,22 +64,20 @@ function AuthPage() {
   const [googleMode, setGoogleMode] = useState<GoogleMode>("none");
   useEffect(() => setGoogleMode(detectGoogleMode()), []);
 
-  const { data: access, isFetching: isFetchingAccess } = useQuery({
-    ...accessQuery(),
-    enabled: !!user && !loading,
-  });
-
+  // Page à rouvrir après la connexion (ex. le départ qu'on réservait). Gardée
+  // aussi dans la session, car la connexion Google sur le site quitte la page.
+  const { redirect: redirectTo } = Route.useSearch();
   useEffect(() => {
-    if (!loading && user && !isFetchingAccess && access !== undefined) {
-      if (access.isAdmin) {
-        navigate({ to: "/admin" });
-      } else if (access.organizerId) {
-        navigate({ to: "/organizer" });
-      } else {
-        navigate({ to: "/billets" });
-      }
-    }
-  }, [loading, user, access, isFetchingAccess, navigate]);
+    if (redirectTo) sessionStorage.setItem(AFTER_LOGIN_KEY, redirectTo);
+  }, [redirectTo]);
+
+  // Une fois connecté : retour à la page demandée, sinon à l'accueil.
+  useEffect(() => {
+    if (loading || !user) return;
+    const target = safePath(redirectTo) ?? safePath(sessionStorage.getItem(AFTER_LOGIN_KEY)) ?? "/";
+    sessionStorage.removeItem(AFTER_LOGIN_KEY);
+    void navigate({ to: target as never, replace: true });
+  }, [loading, user, redirectTo, navigate]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
