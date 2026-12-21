@@ -17,6 +17,7 @@ import { formatPrice, findStopForBoarding } from "@/lib/student-shared";
 import { ticketsQuery, profileQuery } from "@/lib/student-queries";
 import { submitCaravanReview, cancelBooking } from "@/lib/student.functions";
 import { BrandMark } from "@/components/KingBusWordmark";
+import { NotificationBell } from "@/components/NotificationBell";
 import {
   Dialog,
   DialogContent,
@@ -239,11 +240,14 @@ function Billets() {
       {/* En-tête style flyer */}
       <header className="bg-kb-ink px-4 pb-4 pt-5 text-white">
         <div className="mx-auto max-w-3xl space-y-3.5">
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight">Mes billets</h1>
-            <p className="mt-0.5 text-xs font-semibold text-kb-mute">
-              Présentez le QR code au contrôleur King-Bus à l'embarquement.
-            </p>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-extrabold tracking-tight">Mes billets</h1>
+              <p className="mt-0.5 text-xs font-semibold text-kb-mute">
+                Présentez le QR code au contrôleur King-Bus à l'embarquement.
+              </p>
+            </div>
+            <NotificationBell />
           </div>
           <div role="tablist" className="grid grid-cols-2 gap-1.5 rounded-[14px] bg-kb-ink-2 p-1">
             {(

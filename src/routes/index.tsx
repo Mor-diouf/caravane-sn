@@ -5,7 +5,6 @@ import { z } from "zod";
 import {
   ArrowLeftRight,
   Armchair,
-  Bell,
   Briefcase,
   Bus,
   CalendarDays,
@@ -24,6 +23,7 @@ import { DepartRow } from "@/components/DepartRow";
 import { ChoicePicker, type Choice } from "@/components/ChoicePicker";
 import { DateCalendarPicker, type DayAvailability } from "@/components/DateCalendarPicker";
 import { KingBusWordmark } from "@/components/KingBusWordmark";
+import { NotificationBell } from "@/components/NotificationBell";
 import { BRAND } from "@/lib/brand";
 import { formatPrice } from "@/lib/student-shared";
 import {
@@ -359,14 +359,7 @@ function Index() {
               )}
 
               {user ? (
-                <Link
-                  to="/billets"
-                  aria-label="Mes billets"
-                  className={cn(headerButton, "relative w-11 justify-center px-0")}
-                >
-                  <Bell className="size-5" />
-                  <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-kb-yellow" />
-                </Link>
+                <NotificationBell />
               ) : (
                 <Link
                   to="/auth"

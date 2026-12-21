@@ -2,11 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Building2, Image, Phone, Save, Sparkles } from "lucide-react";
+import { Building2, Image, Megaphone, Phone, Save, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, Panel } from "@/components/organizer/ui";
 import { orgSettingsQuery } from "@/lib/dash-queries";
 import { organizerUpdateSettings } from "@/lib/organizer.functions";
+import { sendAnnouncement } from "@/lib/notifications.functions";
 import { BRAND } from "@/lib/brand";
 
 export const Route = createFileRoute("/_authenticated/organizer/settings")({
@@ -256,6 +257,107 @@ function SettingsPage() {
           </div>
         </form>
       )}
+
+      <AnnouncementPanel />
     </>
+  );
+}
+
+/** Message envoyé à tous les voyageurs qui acceptent les offres et nouveautés. */
+function AnnouncementPanel() {
+  const sendFn = useServerFn(sendAnnouncement);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [confirming, setConfirming] = useState(false);
+
+  const send = useMutation({
+    mutationFn: () => sendFn({ data: { title, body } }),
+    onSuccess: ({ recipients }) => {
+      toast.success(
+        recipients > 0
+          ? `Annonce envoyée à ${recipients} voyageur${recipients > 1 ? "s" : ""}`
+          : "Aucun voyageur n'accepte les annonces pour le moment",
+      );
+      setTitle("");
+      setBody("");
+      setConfirming(false);
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
+      setConfirming(false);
+    },
+  });
+
+  const ready = title.trim().length >= 3 && body.trim().length >= 5;
+  const inputClass =
+    "h-10 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40";
+
+  return (
+    <Panel
+      className="mt-4"
+      title={
+        <span className="flex items-center gap-2">
+          <Megaphone className="size-4" /> Annonce aux voyageurs
+        </span>
+      }
+      description="Nouveau trajet, promotion, fête… Reçue dans l'application par les voyageurs qui acceptent les offres et nouveautés."
+    >
+      <div className="grid gap-3 lg:grid-cols-[1fr_1.4fr]">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">Titre</span>
+          <input
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setConfirming(false);
+            }}
+            maxLength={80}
+            placeholder="Ex : Départs supplémentaires pour la Tabaski"
+            className={inputClass}
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-semibold text-muted-foreground">
+            Message ({body.length}/300)
+          </span>
+          <textarea
+            rows={3}
+            value={body}
+            onChange={(e) => {
+              setBody(e.target.value);
+              setConfirming(false);
+            }}
+            maxLength={300}
+            placeholder="Ex : Trois départs par jour du 10 au 14 juin. Réservez tôt dans l'application !"
+            className="w-full rounded-xl border border-border bg-card p-3 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+          />
+        </label>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+        {confirming && (
+          <span className="text-xs font-semibold text-muted-foreground">
+            L'annonce partira tout de suite. Confirmer ?
+          </span>
+        )}
+        {confirming && (
+          <button
+            type="button"
+            onClick={() => setConfirming(false)}
+            className="h-10 rounded-xl border border-border px-4 text-sm font-bold"
+          >
+            Annuler
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={!ready || send.isPending}
+          onClick={() => (confirming ? send.mutate() : setConfirming(true))}
+          className="inline-flex h-10 items-center gap-2 rounded-xl bg-kb-ink px-4 text-sm font-bold text-white disabled:opacity-50"
+        >
+          <Send className="size-4" />
+          {send.isPending ? "Envoi…" : confirming ? "Oui, envoyer" : "Envoyer l'annonce"}
+        </button>
+      </div>
+    </Panel>
   );
 }

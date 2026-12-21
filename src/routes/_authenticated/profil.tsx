@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Bell,
   Bus,
   Camera,
   ChevronRight,
@@ -20,6 +21,7 @@ import {
 import { toast } from "sonner";
 import { GainsCard, GainsHistory } from "@/components/MyGains";
 import { UniversityMark } from "@/components/UniversityMark";
+import { Switch } from "@/components/ui/switch";
 import type { ProfileUpdate } from "@/lib/student-shared";
 import {
   favoritesQuery,
@@ -354,6 +356,13 @@ function Profil() {
           </dl>
         </section>
 
+        {profile && (
+          <NotificationPrefs
+            departures={profile.notify_departures}
+            promos={profile.notify_promos}
+          />
+        )}
+
         <section className="overflow-hidden rounded-[18px] border border-border bg-card">
           <ul className="divide-y divide-border">
             {staffLinks.map(({ label, hint, to, icon: Icon }) => (
@@ -555,5 +564,62 @@ function EditProfileSheet({
         </button>
       </div>
     </div>
+  );
+}
+
+/** Choix des notifications facultatives. Les alertes importantes (confirmation, annulation, changement d'horaire) sont toujours envoyées. */
+function NotificationPrefs({ departures, promos }: { departures: boolean; promos: boolean }) {
+  const queryClient = useQueryClient();
+  const update = useMutation({
+    mutationFn: (input: ProfileUpdate) => updateMyProfile({ data: input }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["profile"] }),
+    onError: (error) =>
+      toast.error("Réglage non enregistré", {
+        description: error instanceof Error ? error.message : undefined,
+      }),
+  });
+  const pending = update.isPending ? update.variables : undefined;
+
+  const rows = [
+    {
+      key: "notify_departures" as const,
+      label: "Rappels avant le départ",
+      hint: "La veille et 2 heures avant, avec le lieu de rendez-vous et votre siège.",
+      value: pending?.notify_departures ?? departures,
+    },
+    {
+      key: "notify_promos" as const,
+      label: "Offres et nouveautés",
+      hint: "Nouveaux trajets, promotions et annonces de la compagnie.",
+      value: pending?.notify_promos ?? promos,
+    },
+  ];
+
+  return (
+    <section className="overflow-hidden rounded-[18px] border border-border bg-card">
+      <h2 className="flex items-center gap-2 border-b border-border px-3.5 py-3 text-sm font-extrabold">
+        <Bell className="size-4 text-muted-foreground" /> Notifications
+      </h2>
+      <ul className="divide-y divide-border">
+        {rows.map((row) => (
+          <li key={row.key}>
+            <label className="flex cursor-pointer items-center gap-3 px-3.5 py-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold">{row.label}</span>
+                <span className="block text-[11px] font-medium text-muted-foreground">{row.hint}</span>
+              </span>
+              <Switch
+                checked={row.value}
+                disabled={update.isPending}
+                onCheckedChange={(checked) => update.mutate({ [row.key]: checked })}
+              />
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-border bg-[#F8F9FB] px-3.5 py-2.5 text-[11px] font-medium text-muted-foreground">
+        Les confirmations, annulations et changements d'horaire vous sont toujours envoyés.
+      </p>
+    </section>
   );
 }

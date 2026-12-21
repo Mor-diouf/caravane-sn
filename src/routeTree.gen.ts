@@ -19,6 +19,7 @@ import { Route as AuthenticatedBilletsRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedFavorisRouteImport } from './routes/_authenticated/favoris'
 import { Route as AuthenticatedOrganizerRouteImport } from './routes/_authenticated/organizer'
 import { Route as AuthenticatedProfilRouteImport } from './routes/_authenticated/profil'
+import { Route as ApiPushRouteImport } from './routes/api/push'
 import { Route as CaravaneIdRouteImport } from './routes/caravane.$id'
 import { Route as OrganisateursIndexRouteImport } from './routes/organisateurs/index'
 import { Route as OrganisateursIdRouteImport } from './routes/organisateurs/$id'
@@ -93,6 +94,11 @@ const AuthenticatedProfilRoute = AuthenticatedProfilRouteImport.update({
   id: '/profil',
   path: '/profil',
   getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const ApiPushRoute = ApiPushRouteImport.update({
+  id: '/api/push',
+  path: '/api/push',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const CaravaneIdRoute = CaravaneIdRouteImport.update({
   id: '/caravane/$id',
@@ -250,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/favoris': typeof AuthenticatedFavorisRoute
   '/organizer': typeof AuthenticatedOrganizerRouteWithChildren
   '/profil': typeof AuthenticatedProfilRoute
+  '/api/push': typeof ApiPushRoute
   '/caravane/$id': typeof CaravaneIdRoute
   '/organisateurs/$id': typeof OrganisateursIdRoute
   '/organisateurs/': typeof OrganisateursIndexRoute
@@ -284,6 +291,7 @@ export interface FileRoutesByTo {
   '/billets': typeof AuthenticatedBilletsRoute
   '/favoris': typeof AuthenticatedFavorisRoute
   '/profil': typeof AuthenticatedProfilRoute
+  '/api/push': typeof ApiPushRoute
   '/caravane/$id': typeof CaravaneIdRoute
   '/organisateurs/$id': typeof OrganisateursIdRoute
   '/organisateurs': typeof OrganisateursIndexRoute
@@ -322,6 +330,7 @@ export interface FileRoutesById {
   '/_authenticated/favoris': typeof AuthenticatedFavorisRoute
   '/_authenticated/organizer': typeof AuthenticatedOrganizerRouteWithChildren
   '/_authenticated/profil': typeof AuthenticatedProfilRoute
+  '/api/push': typeof ApiPushRoute
   '/caravane/$id': typeof CaravaneIdRoute
   '/organisateurs/$id': typeof OrganisateursIdRoute
   '/organisateurs/': typeof OrganisateursIndexRoute
@@ -360,6 +369,7 @@ export interface FileRouteTypes {
     | '/favoris'
     | '/organizer'
     | '/profil'
+    | '/api/push'
     | '/caravane/$id'
     | '/organisateurs/$id'
     | '/organisateurs/'
@@ -394,6 +404,7 @@ export interface FileRouteTypes {
     | '/billets'
     | '/favoris'
     | '/profil'
+    | '/api/push'
     | '/caravane/$id'
     | '/organisateurs/$id'
     | '/organisateurs'
@@ -431,6 +442,7 @@ export interface FileRouteTypes {
     | '/_authenticated/favoris'
     | '/_authenticated/organizer'
     | '/_authenticated/profil'
+    | '/api/push'
     | '/caravane/$id'
     | '/organisateurs/$id'
     | '/organisateurs/'
@@ -464,6 +476,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ConditionsRoute: typeof ConditionsRoute
   ConfidentialiteRoute: typeof ConfidentialiteRoute
+  ApiPushRoute: typeof ApiPushRoute
   CaravaneIdRoute: typeof CaravaneIdRoute
   OrganisateursIdRoute: typeof OrganisateursIdRoute
   OrganisateursIndexRoute: typeof OrganisateursIndexRoute
@@ -540,6 +553,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/profil'
       preLoaderRoute: typeof AuthenticatedProfilRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/push': {
+      id: '/api/push'
+      path: '/api/push'
+      fullPath: '/api/push'
+      preLoaderRoute: typeof ApiPushRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/caravane/$id': {
       id: '/caravane/$id'
@@ -811,6 +831,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ConditionsRoute: ConditionsRoute,
   ConfidentialiteRoute: ConfidentialiteRoute,
+  ApiPushRoute: ApiPushRoute,
   CaravaneIdRoute: CaravaneIdRoute,
   OrganisateursIdRoute: OrganisateursIdRoute,
   OrganisateursIndexRoute: OrganisateursIndexRoute,

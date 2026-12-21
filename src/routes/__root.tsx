@@ -143,6 +143,7 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 import { BottomNav } from "@/components/BottomNav";
+import { PushSetup } from "@/components/PushSetup";
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
@@ -184,6 +185,7 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       {showBottomNav && <BottomNav />}
+      <PushSetup />
       <Toaster position="top-center" />
     </QueryClientProvider>
   );

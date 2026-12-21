@@ -2,15 +2,15 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Bell, LogOut, Menu, MoreHorizontal, X } from "lucide-react";
+import { ArrowLeft, LogOut, Menu, MoreHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { accessQuery, orgBookingsQuery } from "@/lib/dash-queries";
-import { dateTimeFr, initialsOf } from "@/lib/dash-shared";
+import { initialsOf } from "@/lib/dash-shared";
 import { can, ROLE_LABELS } from "@/lib/staff-roles";
 import { KingBusWordmark } from "@/components/KingBusWordmark";
+import { NotificationBell } from "@/components/NotificationBell";
 import { MOBILE_PRIORITY, NAV_GROUPS, NAV_ITEMS, type NavItem } from "@/components/organizer/nav";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -106,54 +106,6 @@ function SidebarInner({ onNavigate }: { onNavigate?: (() => void) | undefined })
   );
 }
 
-function NotificationBell() {
-  const { data } = useQuery({
-    queryKey: ["organizer", "notifications"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("notifications")
-        .select("id, title, body, kind, read_at, created_at")
-        .order("created_at", { ascending: false })
-        .limit(20);
-      if (error) throw new Error(error.message);
-      return data ?? [];
-    },
-  });
-  const items = data ?? [];
-  const unread = items.filter((n) => !n.read_at).length;
-
-  return (
-    <Popover>
-      <PopoverTrigger
-        aria-label="Notifications"
-        className="relative grid size-10 place-items-center rounded-[12px] bg-white text-[#121317] shadow-[0_1px_3px_rgba(14,15,19,0.08)]"
-      >
-        <Bell className="size-4" />
-        {unread > 0 && <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-kb-yellow ring-2 ring-white" />}
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 rounded-2xl p-0">
-        <p className="border-b border-border px-4 py-3 text-sm font-extrabold">Notifications</p>
-        {items.length === 0 ? (
-          <p className="px-4 py-6 text-center text-xs text-muted-foreground">Aucune notification pour le moment.</p>
-        ) : (
-          <ul className="max-h-80 divide-y divide-border overflow-y-auto">
-            {items.map((n) => (
-              <li key={n.id} className="flex gap-3 px-4 py-3">
-                <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.read_at ? "bg-[#D5D8DF]" : "bg-kb-yellow")} />
-                <span className="min-w-0">
-                  <span className="block text-sm font-bold leading-tight">{n.title}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{n.body}</span>
-                  <span className="block text-[11px] text-muted-foreground/70">{dateTimeFr(n.created_at)}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 function MobileBar({ onMore }: { onMore: () => void }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { role } = useAllowedItems();
@@ -239,7 +191,7 @@ export function OrgShell({ children }: { children: ReactNode }) {
             <p className="min-w-0 truncate text-sm font-extrabold lg:hidden">{current?.label ?? "Espace King-Bus"}</p>
 
             <div className="ml-auto flex items-center gap-2">
-              <NotificationBell />
+              <NotificationBell tone="light" />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button className="flex items-center gap-2 rounded-[12px] bg-white px-2 py-1.5 text-left shadow-[0_1px_3px_rgba(14,15,19,0.08)]">

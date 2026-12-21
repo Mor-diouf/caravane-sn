@@ -736,43 +736,14 @@ export const adminSetPayoutStatus = createServerFn({ method: "POST" })
     const patch: Record<string, unknown> = { status: data.status, processed_by: context.userId };
     if (data.status === "paid" || data.status === "rejected")
       patch['processed_at'] = new Date().toISOString();
-    
-    // Select the organizer's phone and owner_id to send notifications
-    const { data: payout, error } = await context.supabase
+
+    const { error } = await context.supabase
       .from("payouts")
       .update(patch as never)
       .eq("id", data.payoutId)
-      .select("amount_fcfa, organizers(name, phone, owner_id)")
+      .select("id")
       .single();
-      
     if (error) throw new Error(error.message);
-
-    // If payment is validated, trigger MacroDroid SMS Webhook and create in-app notification
-    if (data.status === "paid" && payout) {
-      const amount = payout.amount_fcfa;
-      const phone = payout.organizers?.phone;
-      const ownerId = payout.organizers?.owner_id;
-
-      // In-app Notification
-      if (ownerId) {
-        await context.supabase.from("notifications").insert({
-          user_id: ownerId,
-          title: "Retrait validé",
-          body: `Votre demande de retrait de ${amount} FCFA a été traitée et envoyée avec succès sur votre compte mobile.`,
-          kind: "success",
-        } as never);
-      }
-
-      // SMS Notification
-      const macrodroidUrl = process.env["MACRODROID_SMS_WEBHOOK_URL"];
-      if (macrodroidUrl && phone) {
-        const msg = `CaravaneHub: Votre demande de retrait de ${amount} FCFA a été traitée et envoyée sur votre compte.`;
-        
-        // Fire and forget (don't await or catch silently to not block the UI)
-        fetch(`${macrodroidUrl}?phone=${encodeURIComponent(phone)}&msg=${encodeURIComponent(msg)}`)
-          .catch(e => console.error("MacroDroid SMS Webhook failed:", e));
-      }
-    }
 
     return { ok: true };
   });

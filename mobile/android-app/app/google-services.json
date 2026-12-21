@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "946475540356",
+    "project_id": "king-bus",
+    "storage_bucket": "king-bus.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:946475540356:android:8645943d6976bd0d4547d1",
+        "android_client_info": {
+          "package_name": "sn.kingbus.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "946475540356-o2vblvcm13c6mu61qm7m5b2jpjp1h9j6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBv_PKoUhn8N90H6s99DKZAUVZIwBz8DH8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "946475540356-o2vblvcm13c6mu61qm7m5b2jpjp1h9j6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

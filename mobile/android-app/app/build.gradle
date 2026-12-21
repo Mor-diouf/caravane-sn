@@ -7,8 +7,8 @@ android {
         applicationId "sn.kingbus.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1"
+        versionCode 3
+        versionName "1.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -44,11 +44,13 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+// Les notifications (module PushNotifications) ont besoin du fichier Firebase.
+// Sans lui, l'application planterait à l'inscription du téléphone : on refuse
+// donc de compiler. Le télécharger depuis la console Firebase (application
+// Android sn.kingbus.app) et le placer dans mobile/android-app/app/.
+def servicesJSON = file('google-services.json')
+if (servicesJSON.exists() && servicesJSON.text) {
+    apply plugin: 'com.google.gms.google-services'
+} else {
+    throw new GradleException("google-services.json manquant dans mobile/android-app/app : téléchargez-le depuis la console Firebase avant de compiler l'APK.")
 }

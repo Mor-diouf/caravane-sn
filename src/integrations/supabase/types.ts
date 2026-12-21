@@ -380,7 +380,9 @@ export type Database = {
           body: string | null
           created_at: string
           id: string
+          dedupe_key: string | null
           kind: string
+          link: string | null
           read_at: string | null
           title: string
           user_id: string
@@ -388,8 +390,10 @@ export type Database = {
         Insert: {
           body?: string | null
           created_at?: string
+          dedupe_key?: string | null
           id?: string
           kind?: string
+          link?: string | null
           read_at?: string | null
           title: string
           user_id: string
@@ -397,10 +401,36 @@ export type Database = {
         Update: {
           body?: string | null
           created_at?: string
+          dedupe_key?: string | null
           id?: string
           kind?: string
+          link?: string | null
           read_at?: string | null
           title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      push_tokens: {
+        Row: {
+          created_at: string
+          platform: string
+          token: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          platform?: string
+          token: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          platform?: string
+          token?: string
+          updated_at?: string
           user_id?: string
         }
         Relationships: []
@@ -868,6 +898,10 @@ export type Database = {
       is_organizer_member: {
         Args: { _organizer_id: string; _user_id: string }
         Returns: boolean
+      }
+      send_announcement: {
+        Args: { _title: string; _body: string }
+        Returns: number
       }
     }
     Enums: {
