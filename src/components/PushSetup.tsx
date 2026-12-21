@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { forgetPushToken, savePushToken } from "@/lib/notifications.functions";
 import { pushPlugin, startPush, storePushToken, storedPushToken } from "@/lib/push-client";
@@ -42,9 +41,10 @@ export function PushSetup() {
           console.warn("Téléphone non enregistré pour les notifications :", e),
         );
       },
-      onReceived: (push) => {
+      // L'application affiche elle-même la notification (son, icône) :
+      // on met seulement la cloche à jour.
+      onReceived: () => {
         void queryClient.invalidateQueries({ queryKey: ["notifications"] });
-        if (push.title) toast(push.title, { description: push.body });
       },
       onOpened: (link) => {
         void queryClient.invalidateQueries({ queryKey: ["notifications"] });

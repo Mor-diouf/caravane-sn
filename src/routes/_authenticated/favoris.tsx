@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { CaravanCard } from "@/components/CaravanCard";
+import { DepartRow } from "@/components/DepartRow";
 import { caravansQuery } from "@/lib/student-queries";
 import { useStudentFavorites } from "@/hooks/use-student-favorites";
 
@@ -70,9 +70,9 @@ function Favoris() {
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {saved.map((c) => (
-              <CaravanCard key={c.id} caravane={c} favorite onToggleFavorite={toggle} />
+              <DepartRow key={c.id} caravane={c} favorite onToggleFavorite={toggle} />
             ))}
           </div>
         )}

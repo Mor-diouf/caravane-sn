@@ -10,6 +10,8 @@ export const BRAND = {
   slogan: "Voyagez avec confort, voyagez avec classe",
   logo: "/images/king-bus/logo.jpg",
   heroImage: "/images/king-bus/hero.jpg",
+  /** Photo des cartes de départ : la photo de l'accueil recadrée sur le car (480 px). */
+  cardImage: "/images/king-bus/bus-carte.jpg",
   phoneDisplay: "78 188 01 02",
   whatsapp: "221781880102",
   /**

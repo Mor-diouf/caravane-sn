@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Bus, ChevronLeft, Phone, Star, Info } from "lucide-react";
 import { organizerQuery } from "@/lib/student-queries";
-import { CaravanCard } from "@/components/CaravanCard";
+import { DepartRow } from "@/components/DepartRow";
 import { OrganizerLogo } from "@/components/OrganizerLogo";
 
 export const Route = createFileRoute("/organisateurs/$id")({
@@ -113,9 +113,9 @@ function OrganizerProfile() {
               Aucune caravane prévue pour le moment.
             </div>
           ) : (
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {org.caravans.map((caravane: any) => (
-                <CaravanCard key={caravane.id} caravane={caravane} />
+                <DepartRow key={caravane.id} caravane={caravane} />
               ))}
             </div>
           )}

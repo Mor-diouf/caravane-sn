@@ -135,7 +135,15 @@ export async function sendPush(tokens: string[], message: PushMessage) {
             data: { link: message.link ?? "", id: message.id ?? "" },
             android: {
               priority: "high",
-              notification: { channel_id: ANDROID_CHANNEL_ID },
+              notification: {
+                channel_id: ANDROID_CHANNEL_ID,
+                icon: "ic_stat_notification",
+                color: "#F59E0B",
+                sound: "default",
+                default_sound: true,
+                default_vibrate_timings: true,
+                notification_priority: "PRIORITY_HIGH",
+              },
             },
           },
         }),
