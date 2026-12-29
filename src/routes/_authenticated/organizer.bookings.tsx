@@ -21,6 +21,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { saveFile } from "@/lib/save-file";
 import {
   Avatar,
   EmptyState,
@@ -167,12 +168,11 @@ function BookingsPage() {
                 ...rows.map((b) => [b.id, b.student, b.phone, b.destination, b.pickupStop ?? "", b.seats, b.amount, b.method, statusLabels[b.status], b.date]),
               ].map((l) => l.map(esc).join(";"));
               const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-              const a = document.createElement("a");
-              a.href = URL.createObjectURL(blob);
-              a.download = `reservations-king-bus-${new Date().toISOString().slice(0, 10)}.csv`;
-              a.click();
-              URL.revokeObjectURL(a.href);
-              toast.success(`${rows.length} réservation${rows.length > 1 ? "s" : ""} exportée${rows.length > 1 ? "s" : ""}`);
+              void saveFile(
+                blob,
+                `reservations-${new Date().toISOString().slice(0, 10)}.csv`,
+                `${rows.length} réservation${rows.length > 1 ? "s" : ""} exportée${rows.length > 1 ? "s" : ""}`,
+              );
             }}
             className="inline-flex h-10 items-center gap-2 rounded-[12px] border border-border bg-card px-4 text-sm font-semibold hover:bg-muted"
           >

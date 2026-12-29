@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bus, ChevronDown, Download, Layers, MapPin, MessageCircle, Phone, Search, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -7,7 +7,9 @@ import { Avatar, EmptyState, KpiCard, PageHeader, Panel } from "@/components/org
 import { ChoicePicker, type Choice } from "@/components/ChoicePicker";
 import { orgBookingsQuery, orgCaravansQuery } from "@/lib/dash-queries";
 import { fcfa, fmt } from "@/lib/organizer";
-import { exportPassengerManifestPdf } from "@/lib/pdf-export";
+import { groupByBoarding } from "@/lib/boarding-groups";
+import { passengerManifestPdf } from "@/lib/pdf-export";
+import { saveFile } from "@/lib/save-file";
 
 export const Route = createFileRoute("/_authenticated/organizer/passengers")({
   head: () => ({ meta: [{ title: "Voyageurs — Espace King-Bus" }] }),
@@ -133,11 +135,20 @@ function PassengersPage() {
     [passengerList, query],
   );
 
+  // Un départ choisi : voyageurs regroupés par lieu de montée, comme dans le PDF
+  const groups = useMemo(
+    () =>
+      selectedCaravan
+        ? groupByBoarding<(typeof rows)[number]>(rows, selectedCaravan)
+        : [{ key: "all", city: "", place: "", time: "", seats: 0, passengers: rows }],
+    [rows, selectedCaravan],
+  );
+
   const totalSpent = rows.reduce((a, p) => a + (p.spent || p.amount || 0), 0);
   const totalSeats = rows.reduce((a, p) => a + (p.seats || p.trips || 1), 0);
 
-  const handleExportPdf = () => {
-    if (selectedCaravanId === "all") {
+  const handleExportPdf = async () => {
+    if (!selectedCaravan) {
       toast.error("Action requise", {
         description: "Choisissez un départ avant de télécharger la liste.",
       });
@@ -149,17 +160,8 @@ function PassengersPage() {
       return;
     }
 
-    exportPassengerManifestPdf({
-      organizerName: "KING-BUS",
-      caravanTitle: selectedCaravan ? `${selectedCaravan.from_label} ➔ ${selectedCaravan.to_label}` : undefined,
-      departureDate: selectedCaravan?.departure_at ? new Date(selectedCaravan.departure_at).toLocaleString("fr-FR") : undefined,
-      pickupLocation: selectedCaravan?.pickup,
-      passengers: rows,
-    });
-
-    toast.success("Manifeste PDF téléchargé !", {
-      description: `${rows.length} passagers exportés pour ${selectedCaravan ? selectedCaravan.to_label : "tous les départs"}.`,
-    });
+    const { blob, filename } = passengerManifestPdf(selectedCaravan, rows);
+    await saveFile(blob, filename, `Liste de ${rows.length} voyageur${rows.length > 1 ? "s" : ""} enregistrée`);
   };
 
   return (
@@ -233,45 +235,64 @@ function PassengersPage() {
           <EmptyState icon={Users} message="Aucun voyageur trouvé pour cette recherche." />
         ) : (
           <ul className="divide-y divide-border">
-            {rows.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 px-4 py-3.5 sm:gap-4 sm:px-5 sm:py-4">
-                <Avatar initials={p.initials} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{p.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {[p.university, p.phone].filter((v) => v && v !== "—").join(" · ") || "—"}
-                  </p>
-                  <p className="mt-0.5 truncate text-[11px] font-semibold text-muted-foreground sm:hidden">
-                    {p.trips} voyage{p.trips > 1 ? "s" : ""} · {fcfa(p.spent)}
-                  </p>
-                </div>
-                <div className="hidden text-center sm:block">
-                  <p className="text-sm font-bold">{p.trips}</p>
-                  <p className="text-[11px] text-muted-foreground">voyages</p>
-                </div>
-                <div className="hidden text-right sm:block">
-                  <p className="text-sm font-bold">{fcfa(p.spent)}</p>
-                  <p className="text-[11px] text-muted-foreground">dernier : {p.lastTrip}</p>
-                </div>
-                <div className="flex shrink-0 gap-1.5 sm:gap-2">
-                  <a
-                    href={`tel:${p.phone.replace(/\s/g, "")}`}
-                    className="grid size-9 place-items-center rounded-xl border border-border text-muted-foreground hover:bg-muted"
-                    aria-label={`Appeler ${p.name}`}
-                  >
-                    <Phone className="size-4" />
-                  </a>
-                  <a
-                    href={`https://wa.me/${p.phone.replace(/[^0-9]/g, "")}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="grid size-9 place-items-center rounded-xl border border-border text-success hover:bg-muted"
-                    aria-label={`Écrire à ${p.name} sur WhatsApp`}
-                  >
-                    <MessageCircle className="size-4" />
-                  </a>
-                </div>
-              </li>
+            {groups.map((g) => (
+              <Fragment key={g.key}>
+                {selectedCaravan && (
+                  <li className="flex items-center gap-2 bg-[#F3F4F6] px-4 py-2.5 sm:px-5">
+                    <MapPin className="size-4 shrink-0 text-kb-yellow" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-extrabold text-[#121317]">
+                        {g.city}
+                        {g.time && ` · ${g.time}`}
+                      </span>
+                      {g.place && <span className="block truncate text-[11px] font-semibold text-[#5B6070]">{g.place}</span>}
+                    </span>
+                    <span className="shrink-0 text-xs font-bold text-[#5B6070]">
+                      {g.seats} place{g.seats > 1 ? "s" : ""}
+                    </span>
+                  </li>
+                )}
+                {g.passengers.map((p) => (
+                  <li key={p.id} className="flex items-center gap-3 px-4 py-3.5 sm:gap-4 sm:px-5 sm:py-4">
+                    <Avatar initials={p.initials} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{p.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {[p.university, p.phone].filter((v) => v && v !== "—").join(" · ") || "—"}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] font-semibold text-muted-foreground sm:hidden">
+                        {p.trips} voyage{p.trips > 1 ? "s" : ""} · {fcfa(p.spent)}
+                      </p>
+                    </div>
+                    <div className="hidden text-center sm:block">
+                      <p className="text-sm font-bold">{p.trips}</p>
+                      <p className="text-[11px] text-muted-foreground">voyages</p>
+                    </div>
+                    <div className="hidden text-right sm:block">
+                      <p className="text-sm font-bold">{fcfa(p.spent)}</p>
+                      <p className="text-[11px] text-muted-foreground">dernier : {p.lastTrip}</p>
+                    </div>
+                    <div className="flex shrink-0 gap-1.5 sm:gap-2">
+                      <a
+                        href={`tel:${p.phone.replace(/\s/g, "")}`}
+                        className="grid size-9 place-items-center rounded-xl border border-border text-muted-foreground hover:bg-muted"
+                        aria-label={`Appeler ${p.name}`}
+                      >
+                        <Phone className="size-4" />
+                      </a>
+                      <a
+                        href={`https://wa.me/${p.phone.replace(/[^0-9]/g, "")}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="grid size-9 place-items-center rounded-xl border border-border text-success hover:bg-muted"
+                        aria-label={`Écrire à ${p.name} sur WhatsApp`}
+                      >
+                        <MessageCircle className="size-4" />
+                      </a>
+                    </div>
+                  </li>
+                ))}
+              </Fragment>
             ))}
           </ul>
         )}

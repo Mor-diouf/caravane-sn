@@ -52,8 +52,9 @@ import {
 } from "@/lib/organizer.functions";
 import { fmt } from "@/lib/organizer";
 import { cn } from "@/lib/utils";
-import { exportPassengerManifestPdf } from "@/lib/pdf-export";
-import { findStopForBoarding, type IntermediateStop } from "@/lib/student-shared";
+import { passengerManifestPdf } from "@/lib/pdf-export";
+import { saveFile } from "@/lib/save-file";
+import { type IntermediateStop } from "@/lib/student-shared";
 import type { BusLayout } from "@/features/bus-configurator/types";
 import { useSavedBusTemplates } from "@/features/bus-configurator/savedTemplates";
 
@@ -336,33 +337,17 @@ function DeparturesPage() {
     saveMutation.mutate({ f, status });
   };
 
-  const exportList = (c: Departure) => {
+  const exportList = async (c: Departure) => {
     const list = (bookings ?? []).filter((b) => b.caravanId === c.id && b.status === "confirmed");
     if (list.length === 0) {
       toast.info("Aucun voyageur confirmé sur ce départ pour l'instant.");
       return;
     }
-    exportPassengerManifestPdf({
-      organizerName: "KING-BUS",
-      caravanTitle: `${c.from_label.trim()} → ${c.to_label.trim()}`,
-      departureDate: new Date(c.departure_at).toLocaleString("fr-FR", tz),
-      pickupLocation: c.pickup,
-      passengers: list.map((b) => {
-        const stop = findStopForBoarding(c.stops, b.pickupStop ?? undefined);
-        return {
-          name: b.student || "Voyageur",
-          phone: b.phone || "—",
-          university: b.university || "—",
-          pickupStop: stop ? `${stop.city} (${stop.pickup}${stop.time_offset ? ` · ${stop.time_offset}` : ""})` : b.pickupStop,
-          reference: b.reference,
-          seats: b.seats,
-          amount: b.amount,
-          paymentStatus: b.paymentStatus,
-          status: b.status,
-        };
-      }),
-    });
-    toast.success(`Liste de ${list.length} voyageur${list.length > 1 ? "s" : ""} téléchargée`);
+    const { blob, filename } = passengerManifestPdf(
+      c,
+      list.map((b) => ({ ...b, name: b.student || "Voyageur" })),
+    );
+    await saveFile(blob, filename, `Liste de ${list.length} voyageur${list.length > 1 ? "s" : ""} enregistrée`);
   };
 
   const isEditingLive = !!form.id && form.status !== "draft" && form.status !== "pending";

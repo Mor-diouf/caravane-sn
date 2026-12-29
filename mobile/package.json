@@ -1,7 +1,7 @@
 {
   "name": "king-bus-mobile",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Application Android King-Bus : ouvre le site, ajoute la connexion Google native et les notifications.",
   "scripts": {
     "sync": "cap sync android",

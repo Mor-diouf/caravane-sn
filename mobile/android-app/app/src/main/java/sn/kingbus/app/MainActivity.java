@@ -65,6 +65,7 @@ public class MainActivity extends BridgeActivity {
             }
         });
 
+        registerPlugin(FileSaverPlugin.class);
         super.onCreate(savedInstanceState);
         showIntro();
     }

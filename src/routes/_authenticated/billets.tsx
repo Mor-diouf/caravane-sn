@@ -25,8 +25,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { toPng, toBlob } from "html-to-image";
+import { toBlob } from "html-to-image";
 import { toast } from "sonner";
+import { saveFile } from "@/lib/save-file";
 import confetti from "canvas-confetti";
 import { cn } from "@/lib/utils";
 
@@ -142,16 +143,13 @@ function Billets() {
     if (!el) return;
     const toastId = toast.loading("Génération de l'image ultra haute définition...");
     try {
-      const dataUrl = await toPng(el, {
+      const blob = await toBlob(el, {
         cacheBust: true,
         pixelRatio: 5, // HD export
       });
       toast.dismiss(toastId);
-      const a = document.createElement("a");
-      a.download = `Billet-KingBus-${ref}.png`;
-      a.href = dataUrl;
-      a.click();
-      toast.success("Billet HD téléchargé avec succès !");
+      if (!blob) throw new Error("Image vide");
+      await saveFile(blob, `Billet-KingBus-${ref}.png`, "Billet enregistré");
     } catch (err) {
       toast.dismiss(toastId);
       toast.error("Erreur lors du téléchargement de l'image");
@@ -177,11 +175,7 @@ function Billets() {
           text: text,
         });
       } else {
-        const dataUrl = await toPng(el, { cacheBust: true, pixelRatio: 5 });
-        const a = document.createElement("a");
-        a.download = `Billet-KingBus-${ref}.png`;
-        a.href = dataUrl;
-        a.click();
+        await saveFile(blob, `Billet-KingBus-${ref}.png`, "Billet enregistré");
         window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
       }
     } catch (err) {

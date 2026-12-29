@@ -1,33 +1,41 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { groupByBoarding, type BoardingTrip } from "@/lib/boarding-groups";
+import { BRAND } from "@/lib/brand";
 
 export interface PassengerExportItem {
-  id?: string;
   name: string;
   phone: string;
-  university: string;
   pickupStop?: string | null | undefined;
-  trips?: number;
   seats?: number;
-  spent?: number;
   amount?: number;
-  lastTrip?: string;
   reference?: string;
   status?: string;
   paymentStatus?: string;
-  ticketStatus?: string;
 }
 
-export interface ExportPdfOptions {
-  organizerName?: string | undefined;
-  caravanTitle?: string | undefined;
-  departureDate?: string | undefined;
-  pickupLocation?: string | undefined;
-  dropoffLocation?: string | undefined;
-  passengers: PassengerExportItem[];
-}
+export type ManifestTrip = BoardingTrip & { to_label: string };
 
-export function exportPassengerManifestPdf(options: ExportPdfOptions) {
+const tz = { timeZone: "Africa/Dakar" } as const;
+const money = (n: number) => `${n}`.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+/** Les polices de base du PDF n'ont ni flèches, ni emojis, ni espaces fines. */
+const plain = (s: string) =>
+  s
+    .replace(/\s*[→➔]\s*/g, " - ")
+    .replace(/⏰/g, "")
+    .replace(/’/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+const slug = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** Liste des voyageurs d'un départ, regroupés par lieu de montée. */
+export function passengerManifestPdf(trip: ManifestTrip, passengers: PassengerExportItem[]) {
   const doc = new jsPDF({
     orientation: "portrait",
     unit: "mm",
@@ -36,7 +44,8 @@ export function exportPassengerManifestPdf(options: ExportPdfOptions) {
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const today = new Date().toLocaleDateString("fr-FR", {
+  const today = new Date().toLocaleString("fr-FR", {
+    ...tz,
     day: "2-digit",
     month: "long",
     year: "numeric",
@@ -56,20 +65,19 @@ export function exportPassengerManifestPdf(options: ExportPdfOptions) {
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(15);
   doc.setFont("helvetica", "bold");
-  doc.text("KING-BUS 2.0", 14, 13);
+  doc.text(`${BRAND.name} ${BRAND.edition}`, 14, 13);
 
   doc.setFontSize(8.5);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(203, 213, 225);
-  doc.text("Transport Universitaire Étudiant", 14, 19);
+  doc.text(BRAND.tagline, 14, 19);
 
   // Document Title
-  const isCaravanSpecific = Boolean(options.caravanTitle);
   doc.setFontSize(10.5);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(249, 115, 22); // orange-500
   doc.text(
-    isCaravanSpecific ? "MANIFESTE DU BUS" : "LISTE DES PASSAGERS",
+    "LISTE DES VOYAGEURS",
     pageWidth - 14,
     14,
     { align: "right" }
@@ -78,46 +86,43 @@ export function exportPassengerManifestPdf(options: ExportPdfOptions) {
   doc.setFontSize(8);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(226, 232, 240);
-  doc.text(`Émis le : ${today}`, pageWidth - 14, 20, { align: "right" });
+  doc.text(plain(`Émis le : ${today}`), pageWidth - 14, 20, { align: "right" });
 
-  // 2. Caravan & Organizer Details Box
+  // 2. Trajet
+  const groups = groupByBoarding(passengers, trip);
   let currentY = 38;
   doc.setFillColor(248, 250, 252); // slate-50
   doc.setDrawColor(226, 232, 240); // slate-200
-  doc.roundedRect(14, currentY, pageWidth - 28, isCaravanSpecific ? 22 : 14, 2, 2, "FD");
+  doc.roundedRect(14, currentY, pageWidth - 28, 16, 2, 2, "FD");
 
-  doc.setTextColor(15, 23, 42);
-  doc.setFontSize(9);
+  doc.setFontSize(11);
   doc.setFont("helvetica", "bold");
-  doc.text(`Organisateur : ${options.organizerName || "Amicale / Transporteur Agréé"}`, 18, currentY + 6);
+  doc.setTextColor(234, 88, 12); // orange-600
+  doc.text(plain(`${trip.from_label} → ${trip.to_label}`), 18, currentY + 6.5);
 
-  if (isCaravanSpecific) {
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(234, 88, 12); // orange-600
-    doc.text(`Caravane : ${options.caravanTitle}`, 18, currentY + 12);
-
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(71, 85, 105);
-    doc.setFontSize(8);
-    const dateText = options.departureDate ? `Départ : ${options.departureDate}` : "";
-    const pickupText = options.pickupLocation ? `Ramassage : ${options.pickupLocation}` : "";
-    const detailLine = [dateText, pickupText].filter(Boolean).join("  •  ");
-    doc.text(detailLine, 18, currentY + 18);
-    currentY += 28;
-  } else {
-    currentY += 20;
-  }
+  const departure = new Date(trip.departure_at).toLocaleString("fr-FR", {
+    ...tz,
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(71, 85, 105);
+  doc.setFontSize(8.5);
+  doc.text(
+    plain(`Départ : ${departure}  •  ${groups.length} lieu${groups.length > 1 ? "x" : ""} de montée`),
+    18,
+    currentY + 12,
+  );
+  currentY += 22;
 
   // 3. KPI Summary Bar
-  const totalPassengers = options.passengers.length;
-  const totalSeats = options.passengers.reduce(
-    (acc, p) => acc + (p.seats || p.trips || 1),
-    0
-  );
-  const totalAmount = options.passengers.reduce(
-    (acc, p) => acc + (p.amount || p.spent || 0),
-    0
-  );
+  const totalPassengers = passengers.length;
+  const totalSeats = passengers.reduce((acc, p) => acc + (p.seats || 1), 0);
+  const totalAmount = passengers.reduce((acc, p) => acc + (p.amount || 0), 0);
 
   const kpiBoxWidth = (pageWidth - 28 - 6) / 3;
   
@@ -127,7 +132,7 @@ export function exportPassengerManifestPdf(options: ExportPdfOptions) {
   doc.setFontSize(7.5);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(100, 116, 139);
-  doc.text("Passagers inscrits", 18, currentY + 4.5);
+  doc.text("Voyageurs", 18, currentY + 4.5);
   doc.setFontSize(9);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(15, 23, 42);
@@ -155,101 +160,92 @@ export function exportPassengerManifestPdf(options: ExportPdfOptions) {
   doc.setFontSize(9);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(15, 23, 42);
-  const formattedTotal = `${totalAmount}`.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  doc.text(`${formattedTotal} FCFA`, 14 + (kpiBoxWidth + 3) * 2 + 4, currentY + 9.5);
+  doc.text(`${money(totalAmount)} FCFA`, 14 + (kpiBoxWidth + 3) * 2 + 4, currentY + 9.5);
 
   currentY += 18;
 
-  // 4. Passenger Table
-  let headers: string[][];
-  let tableData: string[][];
+  // 4. Un tableau par lieu de montée ; son titre est répété si le tableau change de page
+  let index = 0;
+  for (const g of groups) {
+    // Pas de titre seul en bas de page
+    if (currentY > pageHeight - 45) {
+      doc.addPage();
+      currentY = 16;
+    }
+    const place = [g.city, g.place].filter(Boolean).join(" - ");
+    const count = `${g.passengers.length} voyageur${g.passengers.length > 1 ? "s" : ""}, ${g.seats} place${g.seats > 1 ? "s" : ""}`;
 
-  if (isCaravanSpecific) {
-    headers = [["#", "Nom du Passager", "Téléphone", "Lieu de montée", "Réf / Billet", "Places", "Montant", "Paiement"]];
-    tableData = options.passengers.map((p, index) => {
-      const sanitizedPickup = (p.pickupStop || "Départ initial").replace(/⏰/g, '').replace(/·/g, '-').replace(/\s+/g, ' ').trim();
-      const formattedAmount = `${p.amount || p.spent || 0}`.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-      return [
-        (index + 1).toString(),
-        p.name,
+    autoTable(doc, {
+      startY: currentY,
+      head: [
+        [
+          {
+            content: plain(`${place}${g.time ? `  (${g.time})` : ""}`),
+            colSpan: 4,
+            styles: { fillColor: [15, 23, 42], fontSize: 9.5 },
+          },
+          { content: count, colSpan: 3, styles: { fillColor: [15, 23, 42], fontSize: 8.5, halign: "right" } },
+        ],
+        ["#", "Nom du voyageur", "Téléphone", "Réf / Billet", "Places", "Montant", "Paiement"],
+      ],
+      body: g.passengers.map((p) => [
+        `${++index}`,
+        plain(p.name),
         p.phone || "—",
-        sanitizedPickup,
         p.reference || "—",
-        `${p.seats || p.trips || 1}`,
-        `${formattedAmount} F`,
-        p.paymentStatus === "paid" || p.status === "confirmed" ? "Payé (Wave)" : "En attente",
-      ];
+        `${p.seats || 1}`,
+        `${money(p.amount || 0)} F`,
+        p.paymentStatus === "paid" || p.status === "confirmed" ? "Payé" : "En attente",
+      ]),
+      theme: "striped",
+      rowPageBreak: "avoid",
+      headStyles: {
+        fillColor: [249, 115, 22], // orange-500
+        textColor: [255, 255, 255],
+        fontSize: 8,
+        fontStyle: "bold",
+        halign: "left",
+        cellPadding: 2.2,
+      },
+      bodyStyles: {
+        fontSize: 8,
+        textColor: [30, 41, 59],
+        cellPadding: 2.2,
+        overflow: "linebreak",
+      },
+      alternateRowStyles: {
+        fillColor: [248, 250, 252],
+      },
+      // Mêmes largeurs partout pour que les tableaux soient alignés (182 mm)
+      columnStyles: {
+        0: { cellWidth: 9, halign: "center" },
+        1: { cellWidth: 52, fontStyle: "bold" },
+        2: { cellWidth: 29 },
+        3: { cellWidth: 33 },
+        4: { cellWidth: 15, halign: "center" },
+        5: { cellWidth: 23, halign: "right", fontStyle: "bold" },
+        6: { cellWidth: 21 },
+      },
+      margin: { left: 14, right: 14, top: 16, bottom: 14 },
     });
-  } else {
-    headers = [["#", "Nom & Prénom", "Téléphone", "Université", "Voyages", "Total Payé", "Dernier Voyage"]];
-    tableData = options.passengers.map((p, index) => {
-      const formattedTotal = `${p.spent || p.amount || 0}`.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-      return [
-        (index + 1).toString(),
-        p.name,
-        p.phone || "—",
-        p.university || "—",
-        `${p.trips || p.seats || 1}`,
-        `${formattedTotal} FCFA`,
-        p.lastTrip || "—",
-      ];
-    });
+    currentY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
   }
 
-  autoTable(doc, {
-    startY: currentY,
-    head: headers,
-    body: tableData,
-    theme: "striped",
-    headStyles: {
-      fillColor: [249, 115, 22], // orange-500
-      textColor: [255, 255, 255],
-      fontSize: 8,
-      fontStyle: "bold",
-      halign: "left",
-      cellPadding: 2.5,
-    },
-    bodyStyles: {
-      fontSize: 7.5,
-      textColor: [30, 41, 59],
-      cellPadding: 2.2,
-      overflow: "linebreak",
-    },
-    alternateRowStyles: {
-      fillColor: [248, 250, 252],
-    },
-    columnStyles: {
-      0: { halign: "center" },
-      1: { fontStyle: "bold" },
-      4: { halign: "center" },
-      5: { halign: "center" },
-      6: { halign: "right", fontStyle: "bold" },
-      7: { halign: "right" },
-    },
-    margin: { left: 14, right: 14 },
-    didDrawPage: (data) => {
-      // Footer
-      doc.setFontSize(7);
-      doc.setFont("helvetica", "normal");
-      doc.setTextColor(148, 163, 184);
-      doc.text(
-        "Document officiel Ride Route Sénégal — À conserver par l'organisateur pour le pointage à bord du car.",
-        14,
-        pageHeight - 6
-      );
-      doc.text(
-        `Page ${data.pageNumber}`,
-        pageWidth - 14,
-        pageHeight - 6,
-        { align: "right" }
-      );
-    },
-  });
+  // 5. Pied de page
+  const pages = doc.getNumberOfPages();
+  for (let page = 1; page <= pages; page++) {
+    doc.setPage(page);
+    doc.setFontSize(7);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(148, 163, 184);
+    doc.text(`${BRAND.name} — Liste à garder par l'équipe pour le pointage à bord du car.`, 14, pageHeight - 6);
+    doc.text(`Page ${page} / ${pages}`, pageWidth - 14, pageHeight - 6, { align: "right" });
+  }
 
-  // 5. File Download
-  const cleanTitle = options.caravanTitle
-    ? options.caravanTitle.replace(/[^a-zA-Z0-9]/g, "_").toLowerCase()
-    : "tous_passagers";
-  const filename = `manifeste_${cleanTitle}_${Date.now()}.pdf`;
-  doc.save(filename);
+  // « sv-SE » donne AAAA-MM-JJ HH:MM
+  const when = new Date(trip.departure_at).toLocaleString("sv-SE", { ...tz, dateStyle: "short", timeStyle: "short" });
+  return {
+    blob: doc.output("blob"),
+    filename: `liste-voyageurs-${slug(`${trip.from_label} ${trip.to_label} ${when}`)}.pdf`,
+  };
 }
